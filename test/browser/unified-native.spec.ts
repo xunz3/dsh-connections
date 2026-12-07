@@ -115,6 +115,8 @@ async function verifyRemoteMedia(page: Page, remote: FrameLocator): Promise<void
   await expect(file).toBeVisible()
   const media = page.context().waitForEvent('response', { predicate: response => {
     const url = new URL(response.url())
+    // DSH 0.2.2 redirects unversioned media requests to a cacheable URL.
+    if (response.status() === 302) return false
     return url.pathname === '/api/file' && url.searchParams.get('path')?.endsWith('/media.svg') === true
   }, timeout: 15_000 })
   const [response] = await Promise.all([media, file.click()])
