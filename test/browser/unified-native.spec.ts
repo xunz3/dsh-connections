@@ -1,3 +1,4 @@
+import { dismissWelcome } from './native-welcome.js'
 import { WORKSPACE_PROTOCOL } from '../../src/shared/workspace-protocol.js'
 import { readFile, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
@@ -21,14 +22,6 @@ async function launch(path: string): Promise<string> {
   const value = (await readFile(path, 'utf8')).match(/dsh web: (http[^\s]+)/)?.[1]
   if (!value) throw new Error('The isolated Host has no startup URL.')
   return value
-}
-async function dismissWelcome(surface: Surface): Promise<void> {
-  const preview = surface.getByRole('button', { name: /^(Continue|继续)$/ })
-  if (await preview.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await preview.click()
-  const welcome = surface.getByRole('dialog', { name: /^(Get started|开始使用)$/ })
-  if (await welcome.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await welcome.getByRole('button', { name: /^(Close|关闭)$/ }).click()
-  const apiSetup = surface.getByRole('dialog', { name: /^(Add an API key to get started|添加一个 API Key 开始使用)$/ })
-  if (await apiSetup.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await apiSetup.getByRole('button', { name: /^(Configure later|稍后配置)$/ }).click()
 }
 async function chooseDirectory(surface: Surface, path: string): Promise<void> {
   const picker = surface.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
@@ -92,9 +85,9 @@ async function verifyFiles(surface: Surface, path: string, side: 'local' | 'remo
   await showFiles(surface)
   const tree = surface.locator('[data-files-state="tree"]')
   await expect(tree).toHaveAttribute('data-files-root', path)
-  const directory = tree.locator('[data-files-path$="/nested"] > button')
+  const directory = tree.getByRole('button', { name: 'nested', exact: true })
   if (await directory.getAttribute('aria-expanded') !== 'true') await directory.click()
-  await tree.locator('[data-files-path$="/nested/source.txt"] > button').click()
+  await tree.getByRole('button', { name: 'source.txt', exact: true }).click()
   await expect(surface.getByText(`native ${side} sidebar nested file`, { exact: false })).toBeVisible()
 }
 async function verifyRemoteUpload(page: Page, remote: FrameLocator): Promise<void> {
@@ -118,7 +111,7 @@ async function verifyRemoteUpload(page: Page, remote: FrameLocator): Promise<voi
 async function verifyRemoteMedia(page: Page, remote: FrameLocator): Promise<void> {
   const origin = new URL((await page.locator('iframe[title="Remote workspace"]').getAttribute('src'))!).origin
   await showFiles(remote)
-  const file = remote.locator('[data-files-state="tree"] [data-files-path$="/media.md"] > button')
+  const file = remote.locator('[data-files-state="tree"]').getByRole('button', { name: 'media.md', exact: true })
   await expect(file).toBeVisible()
   const media = page.context().waitForEvent('response', { predicate: response => {
     const url = new URL(response.url())
@@ -306,6 +299,7 @@ async function verifyLoadingAcknowledgement(page: Page, open: () => Promise<void
     await open()
     const remote = page.frameLocator('iframe[title="Remote workspace"]')
     await expect(remote.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
+    await dismissWelcome(remote)
     await expect(remote.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })).toBeVisible()
     await expect.poll(() => received, { timeout: 15_000 }).toBe(true)
     await expect(page.locator('.dc-remote-loading')).toBeVisible()
@@ -402,7 +396,9 @@ test('independently deployed native sidebar owns its styles without a copied Con
     await expect(newSession).toHaveCSS('height', '38px')
     await expect(panels).toHaveCSS('flex-direction', 'column')
     await expect(more).toHaveCSS('border-top-style', 'none')
-    await expect(more).toHaveCSS('min-height', '36px')
+    const nativeRowHeight = await plugins.evaluate(element => getComputedStyle(element).minHeight)
+    expect(parseFloat(nativeRowHeight)).toBeGreaterThan(0)
+    await expect(more).toHaveCSS('min-height', nativeRowHeight)
     const pluginBounds = await plugins.boundingBox(), moreBounds = await more.boundingBox()
     expect(pluginBounds).not.toBeNull()
     expect(moreBounds).not.toBeNull()
@@ -584,7 +580,6 @@ test('one native sidebar switches local and SSH projects while remote content st
   await expect(page.locator('iframe[title="Remote workspace"]')).toBeVisible({ timeout: 30_000 })
   const remote = page.frameLocator('iframe[title="Remote workspace"]')
   await expect(remote.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
-  await dismissWelcome(remote)
   await chooseDirectory(remote, metadata.projects.remote)
   const remoteProject = workspaces.getByRole('button', { name: `remote-project · ${connectionName}`, exact: true })
   await expect(remoteProject).toBeVisible({ timeout: 15_000 })

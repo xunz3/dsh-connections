@@ -14,7 +14,8 @@ import { workspaceCommandResolver } from '../src/client/workspace-shortcuts.js'
 import { transformSync } from 'esbuild'
 
 const require = createRequire(import.meta.url)
-const source = readFileSync(require.resolve('@deepseek-ai/dsh-client-shortcuts/client'), 'utf8')
+const buildSource = readFileSync(require.resolve('@deepseek-ai/dsh-client-shortcuts/client'), 'utf8')
+const runtimeSource = process.env.DSH_TEST_SHORTCUTS_CLIENT ? readFileSync(process.env.DSH_TEST_SHORTCUTS_CLIENT, 'utf8') : buildSource
 const { assertNativeShortcutRegistry } = await import(new URL('../scripts/native-shortcuts.mjs', import.meta.url).href) as {
   assertNativeShortcutRegistry(source: string): void
 }
@@ -83,7 +84,7 @@ async function fixture(resolve: NativeCommandResolver, before?: (ctx: cordis.Con
     },
   })
   const nativeModule = { exports: {} as { default: unknown } }
-  runInNewContext(source, {
+  runInNewContext(runtimeSource, {
     document, navigator: { platform: 'Win32' }, console, crypto: webcrypto,
     Element: FocusTarget, HTMLIFrameElement: class {},
     MutationObserver: class {
@@ -354,8 +355,8 @@ test('unrelated immutable application commands stay outside the compatibility bo
 })
 
 test('build validation rejects changes to native command identity or dispatch', () => {
-  assertNativeShortcutRegistry(source)
-  assert.throws(() => assertNativeShortcutRegistry(source.replace('this.commands.set(command.id, command)', 'this.commands.set(command.id, { ...command })')), /command identity contract/)
-  assert.throws(() => assertNativeShortcutRegistry(source.replace('this.bindings.set(bindingKey(row.binding), command)', 'this.bindings.set(bindingKey(row.binding), { ...command })')), /command identity contract/)
-  assert.throws(() => assertNativeShortcutRegistry(source.replace('command.resolve(context)', 'command.cachedResolve(context)')), /command identity contract/)
+  assertNativeShortcutRegistry(buildSource)
+  assert.throws(() => assertNativeShortcutRegistry(buildSource.replace('this.commands.set(command.id, command)', 'this.commands.set(command.id, { ...command })')), /command identity contract/)
+  assert.throws(() => assertNativeShortcutRegistry(buildSource.replace('this.bindings.set(bindingKey(row.binding), command)', 'this.bindings.set(bindingKey(row.binding), { ...command })')), /command identity contract/)
+  assert.throws(() => assertNativeShortcutRegistry(buildSource.replace('command.resolve(context)', 'command.cachedResolve(context)')), /command identity contract/)
 })

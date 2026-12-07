@@ -55,6 +55,8 @@ const zh: Record<keyof typeof en, string> = {
 }
 export type WorkspaceTranslate = (key: keyof typeof en) => string
 export const workspaceMessages = { en, zh }
+const useLegacySectionScroller = () => ({ bindScrollerRef: undefined })
+
 type PickerSlot = 'conversation.hero.workspace.directoryFlow' | 'sidebar.workspaces.directoryFlow'
 type LocalSlot = 'connections.local.heroDirectoryFlow' | 'connections.local.sidebarDirectoryFlow'
 
@@ -196,7 +198,9 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
     ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: panel, locale: 'connections.workspace' },
       () => <RemoteWorkspace controller={controller} t={t} {...bridge === undefined ? {} : { bridge }} />))
     ctx.slots.inject('sidebar.workspaces', () => {
-      const Browser = (props: PropsRenderSlots<'connections.local.sidebarDirectoryFlow'> & { wide: boolean; expandSidebar(): void }) => {
+      const Browser = (props: PropsRenderSlots<'connections.local.sidebarDirectoryFlow'> & { wide: boolean; expandSidebar(): void; useSectionScroller?(): { bindScrollerRef(element: HTMLElement | null): void } }) => {
+        const useSectionScroller = props.useSectionScroller ?? useLegacySectionScroller
+        const { bindScrollerRef } = useSectionScroller()
         const { sources, selected } = useSyncExternalStore(controller.subscribe, controller.getCatalogs)
         const [open, setOpen] = useState(false)
         const [busy, setBusy] = useState(false)
@@ -229,7 +233,7 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
         return <>
           <style>{`.dcw-command-note{margin:8px 16px;font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5}.dcw-command-note button{background:none;border:0;color:inherit;cursor:pointer;text-decoration:underline}`}</style>
           <WorkspaceBrowser searchRequest={searchRequest} sources={sources} selected={selected} locale={ctx.locale.getSnapshot().active}
-            wide={props.wide} expandSidebar={props.expandSidebar}
+            wide={props.wide} expandSidebar={props.expandSidebar} bindScrollerRef={bindScrollerRef}
             onOpenSession={(id, sessionId) => controller.navigate(id, { kind: 'session', id: sessionId })}
             onOpenWorkspace={(id, workspaceId) => controller.navigate(id, { kind: 'workspace', id: workspaceId })}
             onNewSession={(id, workspaceId) => controller.navigate(id, { kind: 'newSession', id: workspaceId })}

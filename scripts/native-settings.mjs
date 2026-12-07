@@ -12,7 +12,7 @@ export function composeNativeSettings(source) {
   const registration = call?.arguments[0]
   const id = registration && ts.isObjectLiteralExpression(registration)
     ? registration.properties.find(property => ts.isPropertyAssignment(property) && property.name.getText(tree) === 'id') : undefined
-  if (!source.startsWith(prefix) || !id || !ts.isStringLiteral(id.initializer) || id.initializer.text !== nativeId) throw new Error('Unsupported native settings bundle format')
+  if (!source.trimStart().startsWith(prefix) || !id || !ts.isStringLiteralLike(id.initializer) || id.initializer.text !== nativeId) throw new Error('Unsupported native settings bundle format')
   let seam, dependency, binding, creations = 0, updates = 0
   const replacements = []
   const keys = ['status', 'writable', 'revision', 'base', 'user', 'value']

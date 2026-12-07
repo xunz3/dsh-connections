@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-api-account-controller/remote'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import { createElement, useEffect, type ComponentType } from 'react'
 import type { AccountSectionInjected, AccountSnapshot } from '@deepseek-ai/dsh-client-ui-settings-account/client'

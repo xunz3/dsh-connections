@@ -4,18 +4,18 @@
 
 | Component | Admitted Harness versions |
 | --- | --- |
-| Connections 0.1.10 on the local Host | Exactly `0.2.1-rc.5` |
-| Remote content bundle | `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.5` |
-| New managed installation | Starts with `0.2.1-rc.2` |
-| Explicit remote update default | Latest admitted version, `0.2.1-rc.5` |
+| Connections 0.1.11 on the local Host | `>=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.5 <0.3.0-0` |
+| Remote content bundle | `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.5` |
+| New managed installation | Starts with `0.2.2-rc.5` |
+| Explicit remote update default | Latest admitted version, `0.2.2-rc.5` |
 
 For a local rc.3 Host use Connections 0.1.7; for rc.2 use 0.1.0. Installing the
 local plugin does not upgrade a running remote Harness. rc.4, 0.2.2-alpha.2 and
-future versions are not admitted by this release.
+future versions are not admitted as remote content targets by this release.
 
 ## Version policy and automatic admission
 
-The exact local gate reflects the remaining version-bound adapters. Build input
+Local admission uses Harness’s prerelease-aware semver check. The development SDK stays pinned to 0.2.1-rc.5. Later admitted builds can load the plugin and discover optional slots at runtime. Remote Settings composition still requires reviewed build inputs. Build input
 versions, admitted installations and versions exercised by CI are separate facts;
 a matching plugin protocol alone does not establish native runtime compatibility.
 
@@ -44,9 +44,7 @@ preserving healthy SSH and local management. Version 0.1.9 requires Settings and
 Account content revision 2; update older remote content and reopen it. Managed
 connections reconcile their content bundle without implicitly upgrading Harness.
 
-Broader admission needs public navigation, command-resolver and pre-consumer
-Settings hooks, plus native acceptance. A bare lower-bound range would also admit
-future prereleases and incompatible versions. See [roadmap](roadmap.md).
+Harness 0.2.2-rc.5 adds the optional `settings.section.icon` list. Connections registers its existing icon under its section ID when the shell declares that slot. The shell controls the label, focus, selection and icon size. The published shortcuts factory still routes through the command registry. The remote bundle selects the separately composed 0.2.2 Settings factory after upgrade.
 
 ## Desktop remote content and commands
 

@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { createApi, mountRpc } from './rpc.js'
+import { ConnectionsIcon } from './ConnectionsIcon.js'
 import { Panel } from './Panel.js'
 import { en, zh, type CopyKey, type Translate } from './messages.js'
 import { installWorkspaces } from './workspaces.js'
@@ -17,6 +18,12 @@ import { settingsShell } from './native-settings.js'
 import { ownedModalClose } from './ui/index.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' { interface LocaleNamespaceMap { connections: CopyKey } }
+// Optional slot published in Harness 0.2.2. Keep the build usable with the minimum SDK.
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface SlotMap {
+    'settings.section.icon': { kind: 'list'; scope: 'root'; inline: true; owner: { size: number; active: boolean } }
+  }
+}
 export const inject = ['locale']
 export function apply(ctx: Context) {
   if ((globalThis as typeof globalThis & { __DSH_CONNECTIONS_EMBEDDED__?: boolean }).__DSH_CONNECTIONS_EMBEDDED__ === true) {
@@ -83,6 +90,7 @@ function installShell(ctx: Context, routing: {
   // This entry and the shell belong to the stable parent. Cordis rolls back a
   // rejected async apply, so RPC setup must run in a separately owned child.
   ctx.slots.inject('settings.section', () => ctx.slots.register({ name: 'settings.section', id: 'connections', locale: 'connections', order: 30, label: () => t('title') }, SettingsPanel))
+  ctx.slots.inject('settings.section.icon', () => ctx.slots.register({ name: 'settings.section.icon', id: 'connections' }, ({ size }) => <ConnectionsIcon size={size} />))
   ctx.inject(['remote'], scope => {
     let active = true
     scope.effect(() => () => { active = false; settings.set({ failed: true }) })

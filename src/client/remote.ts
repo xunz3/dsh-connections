@@ -15,10 +15,14 @@ const bootVersion = (globalThis as typeof globalThis & { __DSH_BOOT__?: { releas
 // otherwise cache and subscribe before a runtime form wrapper can safely adapt it.
 export const inject = ['slots', 'remote', 'remote.settings']
 export async function apply(ctx: Context): Promise<void> {
+  // The shell can render while the parent is still authenticating the view.
+  // Keep a root registered until the presentation-backed services take over.
+  const stopWaiting = ctx.slots.register({ name: 'root' }, () => null)
+
   const channel = embeddedChannel(window.location.hash)
   if (!channel) {
     ctx.plugin({ name: 'connections-native-settings', ...nativeSettingsContent(bootVersion ?? '', Native => Native) })
-    ctx.inject(['locale', 'theme'], content => applyEmbedded(content))
+    ctx.inject(['locale', 'theme'], content => { stopWaiting(); applyEmbedded(content) })
     return
   }
   const surface = createViewSurfaceClient(channel, embeddedEndpoint(document))
@@ -35,6 +39,7 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.plugin({ name: 'connections-native-settings', ...nativeSettingsContent(bootVersion ?? '', createLocalSettingsAdapter(surface)) })
   installLocalThemeTokens(ctx, surface)
   ctx.inject(['locale', 'theme'], content => {
+    stopWaiting()
     applyEmbedded(content)
     // Account state/credentials remain native. Asynchronous system-browser
     // failures get a fixed notice; Copy can retry through the same view bridge.

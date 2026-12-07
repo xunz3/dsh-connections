@@ -40,10 +40,11 @@ test('default update selects the latest compatible release and refuses to downgr
   const f = await fixture()
   try {
     const first = await prepareHost({ target: 'dev' }, f.options)
-    assert.equal(first.version, '0.2.1-rc.2')
+    assert.equal(first.version, LATEST_SUPPORTED_REMOTE_VERSION)
+    const previous = await updateHost({ target: 'dev', version: '0.2.1-rc.5' }, f.options)
     const updated = await updateHost({ target: 'dev' }, f.options)
     assert.equal(updated.version, LATEST_SUPPORTED_REMOTE_VERSION)
-    assert.notEqual(updated.pid, first.pid)
+    assert.notEqual(updated.pid, previous.pid)
     assert.deepEqual(await updateHost({ target: 'dev' }, f.options), updated, 'an up-to-date Host is not restarted')
 
     // Synthetic isolated releases exercise the protection without installing a
@@ -764,7 +765,7 @@ test('installs one owned service and reconnects without restarting or implicitly
     const environment = await readFile(join(f.options.remoteRoot!, 'environment'), 'utf8')
     assert.ok(environment.includes('HTTP_PROXY="http://test-user:test-password@proxy.invalid:1234"'))
     assert.ok(!environment.includes('UNRELATED_API_KEY'))
-    assert.equal(await readFile(join(f.directory, 'installing'), 'utf8'), '0.2.1-rc.2')
+    assert.equal(await readFile(join(f.directory, 'installing'), 'utf8'), LATEST_SUPPORTED_REMOTE_VERSION)
     const release = join(f.options.remoteRoot!, 'releases', first.version)
     const receipt = JSON.parse(await readFile(join(release, 'release.json'), 'utf8'))
     assert.match(receipt.integrity, /^sha512-/)

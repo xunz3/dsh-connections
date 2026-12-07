@@ -4,7 +4,7 @@
 
 Install into the local Harness profile. Managed mode installs the remote content plugin automatically. Existing-service mode requires the remote bundle described below. Linux uses OpenSSH ControlMaster; macOS follows the same path. Windows uses an owned loopback listener with native OpenSSH stdio forwarding. Platform-specific acceptance limits are recorded in [development](development.md#acceptance-boundaries). Remote content uses the native Desktop guest bridge or a local HTTP browser.
 
-Local requirements are Harness `0.2.1-rc.5`, Node.js ≥22.12 and system OpenSSH.
+Local requirements are a [compatible Harness Host](harness-compatibility.md), Node.js ≥22.12 and system OpenSSH.
 For older Connections installations and shortcut configuration migration, see
 [compatibility](harness-compatibility.md#updating-an-open-rc3-desktop).
 
@@ -31,7 +31,7 @@ Workspace control requests reuse a bounded HTTP connection pool owned by their S
 ## Add and open
 
 1. Open **Settings → Connections → Add**. The dialog lists SSH-configured hosts that have not already been added. Select one or more, then choose **Add**. Refresh rereads configuration; long lists offer search. Opening the dialog or selecting checkboxes never starts SSH.
-2. **Add** saves and enables the selected connections, then starts preparing each Host. The dialog closes after saving; connection progress appears in the list. If a save fails, successful entries stay saved and only the failed selections remain for retry. Quick-add uses **Run in the background**; the dialog explains its Linux/systemd requirement. The first connection installs pinned Harness `0.2.1-rc.2` and its content bundle; later connections reuse the service.
+2. **Add** saves and enables the selected connections, then starts preparing each Host. The dialog closes after saving; connection progress appears in the list. If a save fails, successful entries stay saved and only the failed selections remain for retry. Quick-add uses **Run in the background**; the dialog explains its Linux/systemd requirement. The first connection installs pinned Harness `0.2.2-rc.5` and its content bundle; later connections reuse the service.
 3. To customize the name/target or attach an existing service, choose **Add manually**. Enter an alias or `user@hostname`, optionally **Test SSH**, then choose **Add and connect**. Existing-service mode requires the launch URL. Names can be edited later from the row menu.
 4. Local and remote projects share the **Workspaces** sidebar and the same entry points. Select a project or chat, or use **Add workspace** and choose its computer.
 5. Connected rows also offer **Add workspace** and **View workspaces** icon buttons. These close Settings and open the native remote picker or existing workspace. Remote computers use Harness's built-in browser directory list, so selection takes place in this window even if the server has a graphical desktop. Conversation and files appear in the main area while the unified sidebar stays available. The list's **New Session** action and guarded keyboard command target the selected computer. The retained native top **New Session** button intentionally returns to this computer and uses local native navigation. Select a local row to switch back as well.
@@ -70,7 +70,7 @@ The connection list shows the actual preparation, tunnel and authentication stag
 
 ## Explicit updates
 
-Enable the connection, then open **More actions → Update remote Harness**. The dialog defaults to the **latest compatible version**, currently `0.2.1-rc.5`, and shows the exact target without a version input. Choose **Update** to proceed or **Cancel** to leave it unchanged. Updating an already current Host does not restart it. Ordinary connect never upgrades the installed version.
+Enable the connection, then open **More actions → Update remote Harness**. The dialog defaults to the **latest compatible version**, currently `0.2.2-rc.5`, and shows the exact target without a version input. Choose **Update** to proceed or **Cancel** to leave it unchanged. Updating an already current Host does not restart it. Ordinary connect never upgrades the installed version.
 
 “Latest compatible” means the newest version verified for the bundled remote content, not an unvalidated npm dist-tag. If a managed installation already uses a version outside this plugin's verified list, a default update stops and asks you to update Connections rather than replacing that installation. The typed update API retains explicit exact-version selection for deliberate recovery; unknown versions and ranges are rejected. Local runtime compatibility remains exactly rc.5 while the private shortcut and remote settings/account contracts are version-reviewed.
 

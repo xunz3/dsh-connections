@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEventHandler, type KeyboardEvent, type ReactElement } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEventHandler, type KeyboardEvent, type ReactElement } from 'react'
 import {
   Button, Menu, Modal, StateDot, Tooltip, UiStyles, relativeTime,
   IconFolderCloseRegular, IconFolderOpenRegular, IconTriangleRightFillRegular,
@@ -22,6 +22,7 @@ export interface WorkspaceBrowserProps extends WorkspaceBrowserModel {
   locale?: string
   /** Native sidebar.workspaces owner share; false renders the 36px icon rail. */
   wide?: boolean
+  bindScrollerRef?(element: HTMLElement | null): void
   expandSidebar?(): void
 }
 
@@ -129,7 +130,7 @@ interface RowNavigation {
 /** Focus belongs to this view, not the selected Host session. Arrow keys never
  * open a row or escape into menus/editors; a refresh only repairs a lost seat. */
 function useRowNavigation(state: WorkspaceBrowserSnapshot, wide: boolean) {
-  const list = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement | null>(null)
   const previous = useRef<WorkspaceFocusRow[]>([])
   const lastElement = useRef<HTMLElement | null>(null)
   const [focused, setFocused] = useState<string>()
@@ -331,6 +332,11 @@ export function WorkspaceBrowser(props: WorkspaceBrowserProps) {
   const navigationHintId = useId()
   const searchHintId = useId()
   const { list, navigation, focus } = useRowNavigation(state, wide)
+  const { bindScrollerRef } = props
+  const bindList = useCallback((element: HTMLDivElement | null) => {
+    list.current = element
+    bindScrollerRef?.(element)
+  }, [list, bindScrollerRef])
 
   useEffect(() => {
     if (state.searchOpen && wide) search.current?.focus({ preventScroll: true })
@@ -350,7 +356,7 @@ export function WorkspaceBrowser(props: WorkspaceBrowserProps) {
       onClick={() => { props.expandSidebar?.(); void vm.addWorkspace() }}><IconProjectAddOutlineRegular size={18} /></button></Hint>
   </section>
 
-  return <section className="dcw" aria-label={t('title')}>
+  return <section className="dcw" data-section-scroller={bindScrollerRef ? (state.searchOpen ? 'search' : 'list') : undefined} aria-label={t('title')}>
     <UiStyles /><style>{workspaceBrowserCss}</style>
     <header className="dcw-header"><h2>{t('title')}</h2><div className="dcw-header-actions">
       <Hint label={t('search')}><button ref={searchToggle} className="dcw-icon" aria-label={t('search')} aria-expanded={state.searchOpen} aria-controls={state.searchOpen ? searchId : undefined}
@@ -381,7 +387,7 @@ export function WorkspaceBrowser(props: WorkspaceBrowserProps) {
       <button className="dcw-icon" aria-label={t('dismiss')} onClick={() => vm.dismissCopyStatus()}><IconCloseOutlineRegular size={16} /></button>
     </div>}
     <span id={navigationHintId} className="dcw-sr-only">{t('navigationHint')}</span>
-    <div ref={list} id={listId} className="dcw-scroll" role="navigation" aria-label={t('title')} aria-describedby={navigationHintId} tabIndex={-1}>
+    <div ref={bindList} id={listId} className="dcw-scroll" role="navigation" aria-label={t('title')} aria-describedby={navigationHintId} tabIndex={-1}>
       {state.totalCount === 0 && props.sources.length > 0 && props.sources.every(source => source.catalog) &&
         <p className="dcw-empty">{t(state.query.trim() ? 'noMatches' : state.filter === 'active' ? 'empty' : 'noFiltered')}</p>}
       {props.sources.length === 0 && <p className="dcw-empty" role="status">{t('loading')}</p>}

@@ -2,6 +2,12 @@
 
 Selected changes from 0.1.6 onward. Runtime requirements and migration instructions are maintained in [Harness compatibility](harness-compatibility.md).
 
+## 0.1.11
+
+- Admit local Harness 0.2.2-rc.5 and later 0.2 releases while retaining the 0.2.1-rc.5 build baseline.
+- Register the Connections glyph through the Settings section icon slot and bind the workspace list to the native sidebar scroll handoff when available.
+- New managed Hosts and explicit upgrades target 0.2.2-rc.5. Existing supported Hosts retain their matching content adapter.
+
 ## 0.1.10
 
 - Remove the remote embedded `shell.leading` seat that duplicated the outer

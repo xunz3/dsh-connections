@@ -58,13 +58,13 @@ class TrackedNativeWorkspace extends Service {
 class TestSlots extends Service {
   constructor(ctx: Context, readonly core: slots.SlotCore) { super(ctx, 'slots') }
   register(options: unknown, component: unknown) { return this.ctx.effect(() => this.core.register(options as never, component as never)) }
-  inject(_key: string, install: () => () => void) { return this.ctx.effect(install) }
+  inject(key: string, install: () => () => void) { if (this.core.specDynamic(key)) return this.ctx.effect(install) }
   subscribe(key: string, listener: () => void) { return this.core.subscribe(key, listener) }
   entries(key: string) { return this.core.entries(key) }
   entriesOfSlot(key: string) { return this.core.entriesOfSlot(key) }
 }
 
-function fixture(tracked = false, workspace = true) {
+function fixture(tracked = false, workspace = true, sectionIcon = false) {
   const ctx = new Context()
   const core = new slots.SlotCore()
   let navigation = new AbortController(), navigations = 0
@@ -79,6 +79,7 @@ function fixture(tracked = false, workspace = true) {
   const removeRoot = core.register({ name: 'root', children: {
     sidebar: { kind: 'single', scope: 'root' }, 'shell.leading': { kind: 'single', scope: 'root' },
     'settings.section': { kind: 'list', scope: 'root' },
+    ...(sectionIcon ? { 'settings.section.icon': { kind: 'list' as const, scope: 'root' as const, inline: true as const } } : {}),
   } }, (() => null) as never)
   new TestSlots(ctx, core)
   if (!tracked && workspace) ctx.provide('uiWorkspace', native as unknown as UiWorkspace)
@@ -123,6 +124,7 @@ function loadRoot(overrides: Record<string, unknown> = {}, globals: Record<strin
   const root = { exports: {} as typeof import('../src/client/index.js') }
   const imports: Record<string, unknown> = {
     react: React, 'react/jsx-runtime': jsx, './snapshot-store.js': ownedStores,
+    './ConnectionsIcon.js': { ConnectionsIcon: () => null },
     './ui/index.js': { ownedModalClose() {} },
     './rpc.js': { mountRpc: async () => {}, createApi: () => ({}) },
     './Panel.js': { Panel: () => React.createElement('p', null, 'Ready connections') }, './messages.js': connectionMessages,
@@ -158,6 +160,18 @@ test('the bundle patch neither disables nor redeploys the native sidebar', () =>
   assert.doesNotMatch(patch, /ui-sidebar|disabled:/)
   assert.match(patch, /id: connections/)
   assert.doesNotMatch(readFileSync(new URL('../src/client/index.tsx', import.meta.url), 'utf8'), /installNativeSidebar|mountSettingsIcon/)
+})
+
+test('the optional native icon slot follows the lifetime of the Connections section', async () => {
+  const f = fixture(false, true, true)
+  try {
+    f.ctx.provide('theme', {} as never)
+    const owner = f.ctx.plugin(loadRoot())
+    await owner; await settled()
+    assert.deepEqual(f.core.entries('settings.section.icon').map(entry => entry.options.id), ['connections'])
+    await owner.dispose()
+    assert.equal(f.core.entries('settings.section.icon').length, 0)
+  } finally { await f.dispose() }
 })
 
 test('an independently deployed native shell survives entry and whole-bundle disable', async () => {

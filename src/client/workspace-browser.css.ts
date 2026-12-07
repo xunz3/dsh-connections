@@ -20,6 +20,8 @@ export const workspaceBrowserCss = `
   font-size: 14px;
   line-height: 20px;
 }
+.dcw[data-section-scroller] { flex: none; height: auto; max-height: 100cqh; }
+.dcw[data-section-scroller="search"] { height: 100cqh; }
 .dcw, .dcw * { box-sizing: border-box; }
 .dcw button, .dcw input { font: inherit; color: inherit; }
 .dcw button { border: 0; background: transparent; cursor: pointer; }

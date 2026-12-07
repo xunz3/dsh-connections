@@ -6,8 +6,8 @@ const id = 'connection-a54d0a10-1234-4567-abcd-123456789012'
 const token = 'a-valid-launch-token-with-enough-entropy'
 test('only validated remote runtimes are install targets while observed versions remain parseable', () => {
   assert.deepEqual(parseUpdate({ id }), { id }, 'omitting a version requests the latest compatible release')
-  assert.equal(LATEST_SUPPORTED_REMOTE_VERSION, '0.2.1-rc.5')
-  assert.deepEqual(SUPPORTED_REMOTE_VERSIONS, ['0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.5'])
+  assert.equal(LATEST_SUPPORTED_REMOTE_VERSION, '0.2.2-rc.5')
+  assert.deepEqual(SUPPORTED_REMOTE_VERSIONS, ['0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.5', '0.2.2-rc.5'])
   for (const version of SUPPORTED_REMOTE_VERSIONS) {
     assert.equal(parseSupportedVersion(version), version)
     assert.deepEqual(parseUpdate({ id, version }), { id, version })

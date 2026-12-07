@@ -10,7 +10,7 @@ features. Platform evidence and unresolved acceptance failures are recorded in
 - **Workspace list:** no native fork action, server-wide history search, drag ordering, third-party row contributions or native hover cards. Search covers received catalogs; status does not infer completion from an idle session.
 - **Events and control:** approvals, questions and task progress stay in the remote document. There is no local attention feed, subagent aggregation or independent controller identity.
 - **Access:** no phone/public access, device pairing, controller scopes/revocation or computer-input control. Browser use requires the same computer as the local Harness.
-- **Runtime compatibility:** exact local rc.5 admission, checked remote versions and remaining Settings/shortcut/layout/authentication adapters. See [compatibility](harness-compatibility.md).
+- **Runtime compatibility:** range-based local admission, checked remote versions and remaining Settings/shortcut/layout/authentication adapters. See [compatibility](harness-compatibility.md).
 - **Remote profiles:** embedded content requires a dedicated profile; third-party shell/provider combinations and a profile-conflict diagnostic are not comprehensively verified.
 - **Presentation and cost:** remote content remains a separate native document and uses polling. It mirrors the local resolved palette; independently sourced palettes are not implemented. See [performance](performance.md).
 - **Maintenance:** damaged-record cleanup is process-local, not cross-process compare-and-delete. Legacy lock-free environment/request temporary files cannot be safely reclaimed by a newer worker. Real cross-version update/reboot recovery still needs acceptance.

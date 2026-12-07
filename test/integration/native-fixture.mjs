@@ -109,7 +109,7 @@ async function installRemote(metadata) {
     if (error.code !== 'EEXIST') throw error
     if (digest(await readFile(archivePath)) !== sha256) throw new Error('The fixture archive does not match its content hash.')
   }
-  const install = await execute(metadata.node, [metadata.cli, 'plugin', '--profile', 'web', 'add', '--save-exact', archivePath], {
+  const install = await execute(metadata.node, [metadata.remoteCli ?? metadata.cli, 'plugin', '--profile', 'web', 'add', '--save-exact', archivePath], {
     cwd: root, env: hostEnvironment(metadata, true),
   })
   await writeFile(join(root, 'remote-install.log'), install.stdout + install.stderr, { mode: 0o600 })
@@ -128,7 +128,7 @@ async function startHost(metadata, remote = false) {
   const key = remote ? 'remote' : 'host'
   const logPath = join(root, remote ? 'remote.log' : 'host.log')
   await mkdir(join(root, remote ? 'remote-agents' : 'agents'), { mode: 0o700, recursive: true })
-  metadata[key] = await startProcess(metadata.node, [metadata.cli, '--profile', 'web', '--host', '127.0.0.1', '--port', String(port), '--no-open'], hostEnvironment(metadata, remote), logPath)
+  metadata[key] = await startProcess(metadata.node, [remote ? metadata.remoteCli ?? metadata.cli : metadata.cli, '--profile', 'web', '--host', '127.0.0.1', '--port', String(port), '--no-open'], hostEnvironment(metadata, remote), logPath)
   await writeFile(metadataPath, JSON.stringify(metadata, null, 2), { mode: 0o600 })
   // The first dedicated profile may prepare native packages before logging its URL.
   for (let attempt = 0; attempt < (metadata.remotePort ? 1200 : 300); attempt++) {
@@ -148,6 +148,7 @@ if (command === 'start') {
   await mkdir(root, { mode: 0o700 })
   const metadata = { node: process.execPath, cli, port: await freePort(), sshPort: await freePort(), alias: 'native-workspace-fixture' }
   if (process.env.DSH_QA_UNIFIED === '1') {
+    metadata.remoteCli = process.env.DSH_QA_REMOTE_CLI ?? cli
     metadata.remotePort = await freePort()
     metadata.projects = { local: join(root, 'local-project'), remote: join(root, 'remote-project') }
   }

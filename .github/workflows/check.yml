@@ -107,7 +107,11 @@ jobs:
       - run: pnpm test:browser --workers=2
 
   native:
-    name: Native Harness (Node 24)
+    name: Native Harness ${{ matrix.local }} (Node 24)
+    strategy:
+      fail-fast: false
+      matrix:
+        local: [0.2.1-rc.5, 0.2.2-rc.5]
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -132,8 +136,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y openssh-server
           sudo mkdir -p /run/sshd
-          version=$(node -p "require('./src/shared/harness-versions.json').local")
-          npm install --prefix "$RUNNER_TEMP/dsh-native" --no-audit --no-fund "@deepseek-ai/dsh@$version"
+          npm install --prefix "$RUNNER_TEMP/dsh-native" --no-audit --no-fund "@deepseek-ai/dsh@${{ matrix.local }}"
+          remote=$(node -p "require('./src/shared/harness-versions.json').remote.at(-1)")
+          prefix="$RUNNER_TEMP/dsh-native"
+          if [ "$remote" != "${{ matrix.local }}" ]; then
+            prefix="$RUNNER_TEMP/dsh-native-remote"
+            npm install --prefix "$prefix" --no-audit --no-fund "@deepseek-ai/dsh@$remote"
+          fi
+          echo "DSH_QA_REMOTE_CLI=$prefix/node_modules/@deepseek-ai/dsh/lib/bin.js" >> "$GITHUB_ENV"
+      - name: Check native shortcut routing against this Host release
+        run: |
+          DSH_TEST_SHORTCUTS_CLIENT="$RUNNER_TEMP/dsh-native/node_modules/@deepseek-ai/dsh-client-shortcuts/lib/client.js" \
+            node --import tsx --test test/native-shortcuts.test.ts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-package

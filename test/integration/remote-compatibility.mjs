@@ -31,7 +31,7 @@ for (const prefix of installations) {
   const { evaluatePluginCompatibility } = await import(pathToFileURL(join(resolve(prefix), 'node_modules/@deepseek-ai/dsh-app-boot/lib/index.js')))
   for (const candidate of versions.remote) {
     assert.equal(evaluatePluginCompatibility(remote, {}, candidate), undefined, `Remote engines must admit ${candidate}`)
-    assert.equal(evaluatePluginCompatibility(local, {}, candidate) === undefined, candidate === versions.local, 'Local native sidebar remains exactly pinned')
+    assert.equal(evaluatePluginCompatibility(local, {}, candidate) === undefined, [versions.local, versions.remote.at(-1)].includes(candidate), 'Only the newest legacy remote fixture meets the local minimum')
   }
   for (const candidate of ['0.2.1-rc.1', '0.2.1-rc.4', '0.2.2-alpha.2', '0.2.2', '0.3.0']) assert(evaluatePluginCompatibility(remote, {}, candidate), 'Untested releases must be rejected')
   const root = await mkdtemp(join(tmpdir(), `dsh-connections-compat-${version}-`))

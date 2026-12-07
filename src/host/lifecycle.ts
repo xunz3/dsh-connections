@@ -7,7 +7,7 @@ import { REMOTE_SERVICE_SCRIPT } from './remote-service.js'
 import { terminateSshProcess } from './ssh-process.js'
 import { SSH_ERROR_MESSAGES, sshProcessError, type ProcessResult } from './ssh-common.js'
 
-export const DEFAULT_HARNESS_VERSION = SUPPORTED_REMOTE_VERSIONS[0]!
+export const DEFAULT_HARNESS_VERSION = LATEST_SUPPORTED_REMOTE_VERSION
 
 export interface ManagedHost {
   remotePort: number

@@ -24,9 +24,9 @@ try {
   assert(read('dist/host/index.js').includes(manifest.name), 'Host RPC identity must match the published package')
   assert(read('dist/host/index.js').includes('connectionOperations') && read('dist/host/index.js').includes('Never submit credentials here.'), 'The local Host must include the shared operations and safe optional tool')
   assert(!/from ["']@deepseek-ai\/dsh-tools(?:["']|\/)/.test(read('dist/host/index.js')), 'The optional Tools SDK must remain type-only at runtime')
-  assert.equal(manifest.engines.dsh, versions.local)
+  assert.equal(manifest.engines.dsh, versions.localRange)
   for (const [name, version] of Object.entries(manifest.peerDependencies)) {
-    if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(version, versions.local, `${name} must match the tested local Host`)
+    if (name.startsWith('@deepseek-ai/dsh-')) assert.equal(version, versions.localRange, `${name} must match the tested local Host`)
   }
   for (const path of ['assets/logo.svg', 'locale/en.json', 'locale/zh.json', 'dist/native-inputs.json', 'dist/contracts.json', 'dist/host/index.js', 'dist/host/index.d.ts', 'dist/client.js', 'dist/remote-plugin.tgz', 'cordis.patch.yml', 'README.md', 'LICENSE', 'NOTICE', 'docs/design.md', 'docs/usage.md']) assert(entries.includes(`package/${path}`), `Missing ${path}`)
   for (const entry of entries) assert(/^package\/(?:package\.json|README\.md|LICENSE|NOTICE|cordis\.patch\.yml|assets\/logo\.svg|locale\/(?:en|zh)\.json|dist\/[\w./-]+|docs\/[\w.-]+\.md)$/.test(entry), `Unexpected packaged file ${entry}`)
@@ -53,7 +53,7 @@ try {
   assert.deepEqual(contracts.testedRemoteHarness, versions.remote)
   assert.deepEqual(contracts.contracts, JSON.parse(await readFile('src/shared/contracts.json', 'utf8')))
   assert.equal(contracts.nativeInputsIntegrity, `sha512-${createHash('sha512').update(read('dist/native-inputs.json')).digest('base64')}`)
-  assert.equal(contracts.runtimeAdmission, 'exact-reviewed-versions')
+  assert.deepEqual(contracts.runtimeAdmission, { local: versions.localRange, remote: versions.remote })
   assert.deepEqual(contracts.managedProfile, { owner: manifest.name, kind: 'connections-embedded', contract: 1 })
   for (const input of inputs.packages) assert.match(input.clientIntegrity, /^sha512-[A-Za-z0-9+/]{86}==$/)
   for (const input of inputs.adapters) {

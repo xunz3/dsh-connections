@@ -16,13 +16,14 @@ const nativeContentReleases = {
   rc2: { version: '0.2.1-rc.2', settings: 'native-settings-rc2', account: 'native-account-rc2' },
   rc3: { version: '0.2.1-rc.3', settings: 'native-settings-rc3', account: 'native-account-rc3' },
   rc5: { version: '0.2.1-rc.5', settings: '@deepseek-ai/dsh-client-ui-settings', account: '@deepseek-ai/dsh-client-ui-settings-account' },
+  current: { version: '0.2.2-rc.5', settings: 'native-settings-022', account: 'native-account-022' },
 }
 if (JSON.stringify(Object.values(nativeContentReleases).map(release => release.version)) !== JSON.stringify(versions.remote)) {
   throw new Error('Every admitted remote release needs reviewed native contract inputs')
 }
-if (manifest.engines.dsh !== versions.local) throw new Error('The local engine must match the reviewed Harness contract boundary')
+if (manifest.engines.dsh !== versions.localRange) throw new Error('The local engine must match the reviewed Harness contract boundary')
 const shortcutsManifest = JSON.parse(await readFile(new URL(import.meta.resolve('@deepseek-ai/dsh-client-shortcuts/package.json')), 'utf8'))
-if (manifest.engines.dsh !== shortcutsManifest.version) throw new Error('The native shortcuts adapter must target its exact tested Harness version')
+if (versions.local !== shortcutsManifest.version) throw new Error('The native shortcuts adapter must target its exact tested Harness version')
 assertNativeShortcutRegistry(await readFile(new URL(import.meta.resolve('@deepseek-ai/dsh-client-shortcuts/client')), 'utf8'))
 const integrity = value => `sha512-${createHash('sha512').update(value).digest('base64')}`
 const nativeInputs = {
@@ -63,7 +64,7 @@ const contracts = JSON.parse(await readFile(new URL('../src/shared/contracts.jso
 const contractManifest = JSON.stringify({
   package: name, version: manifest.version, contracts,
   buildInputHarness: versions.local, testedRemoteHarness: versions.remote,
-  runtimeAdmission: 'exact-reviewed-versions',
+  runtimeAdmission: { local: versions.localRange, remote: versions.remote },
   managedProfile: { owner: name, kind: 'connections-embedded', contract: 1 },
   nativeInputsIntegrity: integrity(nativeInputManifest),
 }, null, 2) + '\n'
@@ -103,14 +104,19 @@ const nativeContent = {
       const [scope, release, part, extra] = args.path.split('/')
       if (scope !== '@connections-native' || !Object.hasOwn(nativeContentReleases, release)
         || part !== 'settings' || extra !== undefined) throw new Error('Unsupported native content')
-      return { path: '@connections-native/shared/settings', namespace: 'native-content' }
+      return { path: release === 'current' ? 'current' : '@connections-native/shared/settings', namespace: 'native-content' }
     })
-    build.onLoad({ filter: /.*/, namespace: 'native-content' }, async () => {
+    build.onLoad({ filter: /.*/, namespace: 'native-content' }, async args => {
+      if (args.path === 'current') {
+        const source = await readFile(new URL(import.meta.resolve('native-settings-022/client')), 'utf8')
+        return { contents: composeNativeSettings(source), loader: 'js' }
+      }
       const nativeId = '@deepseek-ai/dsh-client-ui-settings'
       const metadata = JSON.parse(await readFile(new URL(import.meta.resolve(`${nativeId}/package.json`)), 'utf8'))
       if (metadata.version !== versions.local) throw new Error('Native Settings must match its exact tested version')
       const source = await readFile(new URL(import.meta.resolve(`${nativeId}/client`)), 'utf8')
       for (const reviewed of Object.values(nativeContentReleases)) {
+        if (reviewed === nativeContentReleases.current) continue
         const input = JSON.parse(await readFile(new URL(import.meta.resolve(`${reviewed.settings}/package.json`)), 'utf8'))
         const inputSource = await readFile(new URL(import.meta.resolve(`${reviewed.settings}/client`)), 'utf8')
         if (input.name !== nativeId || input.version !== reviewed.version
@@ -134,7 +140,7 @@ try {
   runtimeManifest.dependencies = { '@deepseek-ai/schemastery': manifest.dependencies['@deepseek-ai/schemastery'] }
   runtimeManifest.peerDependencies = { '@deepseek-ai/cordis': manifest.peerDependencies['@deepseek-ai/cordis'], '@deepseek-ai/dsh-app-boot': versions.remote.join(' || ') }
   runtimeManifest.dsh = { ...manifest.dsh, client: { ...manifest.dsh.client, inject: [
-    '@deepseek-ai/dsh-client-ui-slots', '@deepseek-ai/dsh-client-ui-workspace',
+    '@deepseek-ai/dsh-client-ui-workspace',
     '@deepseek-ai/dsh-api-remotes', '@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-theme',
     '@deepseek-ai/dsh-api-workspace-controller', '@deepseek-ai/dsh-client-ui-renderer',
     '@deepseek-ai/dsh-client-ui-session',

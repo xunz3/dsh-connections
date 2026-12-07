@@ -1,3 +1,4 @@
+import { dismissWelcome } from './native-welcome.js'
 import { readFile } from 'node:fs/promises'
 import { test, expect } from '@playwright/test'
 import { en } from '../../src/client/messages.js'
@@ -10,8 +11,7 @@ test('installed bundle activates in native Harness and persists a private connec
   await page.goto(launch, { waitUntil: 'networkidle' }).catch(() => { throw new Error('The isolated Host could not load.') })
   // The disposable profile has no provider account; dismiss its native welcome
   // without signing in or changing provider settings.
-  const close = page.getByRole('button', { name: 'Close', exact: true })
-  if (await close.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await close.click()
+  await dismissWelcome(page)
   await expect(page.getByText('Failed to load plugins', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'Account menu', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
@@ -52,7 +52,7 @@ test('installed bundle activates in native Harness and persists a private connec
   await expect(panel.getByRole('alert')).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('native-connections.png'), fullPage: true })
   await page.reload({ waitUntil: 'networkidle' })
-  if (await close.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await close.click()
+  await dismissWelcome(page)
   await page.getByRole('button', { name: 'Account menu', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await page.getByRole('button', { name: 'Connections', exact: true }).click()

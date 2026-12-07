@@ -3,8 +3,7 @@ import { build } from 'esbuild'
 import { expect, test } from '@playwright/test'
 import { connectionsLogoSvg } from '../../src/client/logo.js'
 
-// Settings navigation keeps the native shell's own icon. Connections artwork is
-// used only on plugin-owned surfaces and in its declared display resources.
+// The same artwork serves the optional Settings icon slot and package metadata.
 test('standalone and inline logo share vector geometry and inherit light/dark colors', async ({ page }, info) => {
   expect((await readFile(new URL('../../assets/logo.svg', import.meta.url), 'utf8')).trim()).toBe(connectionsLogoSvg)
   await page.setContent('<main id="icons" style="display:flex;align-items:center;gap:24px;padding:32px;color:rgb(40,43,48);background:white"></main>')

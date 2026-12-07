@@ -1,6 +1,6 @@
 # Unified Workspaces
 
-Connections supplies one local navigation surface for workspaces owned by different Harness Hosts. Local runtime admission remains exact `0.2.1-rc.5`, with reviewed remote rc.2/rc.3/rc.5 content. No Harness source fork is required. Remaining capabilities are listed in the [roadmap](roadmap.md).
+Connections supplies one local navigation surface for workspaces owned by different Harness Hosts. Local runtime admission follows the [compatibility range](harness-compatibility.md), with reviewed remote rc.2/rc.3/rc.5 content. No Harness source fork is required. Remaining capabilities are listed in the [roadmap](roadmap.md).
 
 ## Interaction
 
@@ -44,7 +44,7 @@ The original workspace browser is not a portable renderer: its hooks and row act
 
 The catalog currently provides `running` and `updatedAt`, so the list displays those authoritative values. An idle session is not assumed to be completed. Pending approval/question, completion badges, subagent aggregation and third-party row slots require an explicit source-aware Host contract before they can be shown safely.
 
-Local runtime admission still targets exactly Harness rc.5 for the private shortcut and remote factory contracts. The native sidebar itself is no longer a derivation input. Upgrades require contract review and native acceptance before broadening admission. Factory/RPC/slot failures leave the native shell available; a conflicting workspace provider remains mounted and remote opening is disabled rather than routing source-qualified commands through another provider.
+Build checks pin the native shortcut and remote factory inputs. The native sidebar itself is no longer a derivation input. Upgrades require contract review and native acceptance before broadening admission. Factory/RPC/slot failures leave the native shell available; a conflicting workspace provider remains mounted and remote opening is disabled rather than routing source-qualified commands through another provider.
 
 ## Navigation transport
 

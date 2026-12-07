@@ -128,7 +128,7 @@ export class EmbeddedThemePresentation {
   settings(active: boolean): void {
     if (!active) {
       for (const entry of this.backgrounds ?? []) {
-        if (entry.style.getPropertyValue(entry.property) !== entry.value || entry.style.getPropertyPriority(entry.property) !== '') continue
+        if (entry.style.getPropertyValue(entry.property) !== entry.value || entry.style.getPropertyPriority(entry.property) !== 'important') continue
         if (entry.original) entry.style.setProperty(entry.property, entry.original, entry.priority)
         else entry.style.removeProperty(entry.property)
       }
@@ -140,7 +140,7 @@ export class EmbeddedThemePresentation {
       [['background-color', 'transparent'], ['background-image', 'none']].map(([property, value]) => {
         const { style } = element
         const original = style.getPropertyValue(property), priority = style.getPropertyPriority(property)
-        style.setProperty(property, value)
+        style.setProperty(property, value, 'important')
         return { style, property, original, priority, value: style.getPropertyValue(property) }
       }))
   }
@@ -183,6 +183,8 @@ interface EmbeddedInjected {
 }
 type FrameProps = PropsRuntime<'root'> & PropsRenderSlots<FrameSlots> & InjectFace<EmbeddedInjected>
 
+const hiddenSidebar = { collapsed: true, drawer: false, width: 56 }
+
 function EmbeddedFrame({ useEmbeddedLayout, renderSlot, measure, resize, resizeLabel }: FrameProps) {
   const state = useEmbeddedLayout(value => value)
   const frame = useRef<HTMLDivElement>(null)
@@ -215,7 +217,7 @@ function EmbeddedFrame({ useEmbeddedLayout, renderSlot, measure, resize, resizeL
 
   return <div ref={frame} className="dc-embedded-layout" data-settings={state.settings || undefined} style={{ gridTemplateColumns: `minmax(0,1fr) ${track}px` } as CSSProperties}>
     <style>{embeddedStyles}</style>
-    {state.settings ? <div hidden>{renderSlot('sidebar', { collapsed: true, width: 56 })}</div> : <>
+    {state.settings ? <div hidden>{renderSlot('sidebar', hiddenSidebar)}</div> : <>
       <div className="dc-embedded-main">{renderSlot('main', {}, { entryKey: state.panelInfo.activePanelId ?? 'conversation' })}</div>
       <div className="dc-embedded-right" data-rightbar-col>{renderSlot('rightbar', { width: columns.rightbar, viewportWidth: columns.viewport, canShow: columns.canShow })}</div>
       <div className="dc-embedded-bottom" data-shell-bottom>{renderSlot('shell.bottom', {})}</div>
