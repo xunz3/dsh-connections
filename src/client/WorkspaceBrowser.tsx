@@ -240,13 +240,14 @@ function SessionRow({ row, loose = false, source, state, vm, t, now, chinese, na
             {pinned && <span className="dcw-pin" role="img" aria-label={t('pinned')}><IconPinFillRegular size={14} /></span>}
           </span>
           <div className="dcw-row-actions">
+            {/* The menu exposes the same commands in one keyboard tab stop. */}
             {connected && !session.blank && <>
-              <Hint label={t(archived ? 'restore' : 'archive')}><button className="dcw-quick" tabIndex={tabIndex}
+              <Hint label={t(archived ? 'restore' : 'archive')}><button className="dcw-quick" tabIndex={-1}
                 aria-label={`${t(archived ? 'restore' : 'archive')}: ${title}`} disabled={busy}
                 onClick={archived ? () => void vm.archiveSession(source.id, session.id, false) : confirmArchive}>
                 {archived ? <IconUnarchiveOutlineRegular size={14} /> : <IconArchiveOutlineRegular size={14} />}
               </button></Hint>
-              {!archived && <Hint label={t(pinned ? 'unpin' : 'pin')}><button className="dcw-quick" tabIndex={tabIndex}
+              {!archived && <Hint label={t(pinned ? 'unpin' : 'pin')}><button className="dcw-quick" tabIndex={-1}
                 aria-label={`${t(pinned ? 'unpin' : 'pin')}: ${title}`} disabled={busy}
                 onClick={() => void vm.pinSession(source.id, session.id, !pinned)}>
                 {pinned ? <IconPinFillRegular size={14} /> : <IconPinOutlineRegular size={14} />}
