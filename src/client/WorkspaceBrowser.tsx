@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEventHandler, type KeyboardEvent, type ReactElement } from 'react'
 import {
-  Button, Menu, Modal, StateDot, Tooltip, UiStyles, relativeTime,
+  Button, Menu, Modal, StateDot, Tooltip, UiStyles, type MenuItem,
+} from './ui/index.js'
+import {
+  relativeTime, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, IconPinOutlineRegular,
   IconFolderCloseRegular, IconFolderOpenRegular, IconTriangleRightFillRegular,
   IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconProjectAddOutlineRegular,
   IconNewChatOutlineRegular, IconPinFillRegular, IconCloseOutlineRegular, IconEllipsisOutlineRegular,
-  type MenuItem,
-} from './ui/index.js'
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CatalogSessionRow, CatalogSourcePage, WorkspaceFilter, WorkspaceSource } from './workspace-catalog.js'
 import {
   WorkspaceBrowserViewModel, WORKSPACE_ADD_KEY, workspaceReconnectKey,
@@ -237,7 +239,20 @@ function SessionRow({ row, loose = false, source, state, vm, t, now, chinese, na
             {!session.blank && <SessionTime at={session.updatedAt} now={now} chinese={chinese} />}
             {pinned && <span className="dcw-pin" role="img" aria-label={t('pinned')}><IconPinFillRegular size={14} /></span>}
           </span>
-          <div className="dcw-row-actions"><Actions label={`${t('actions')}: ${title}`} disabled={busy} connected={connected} authority={source.id === 'local' ? undefined : source.info?.transportId} tabIndex={tabIndex}
+          <div className="dcw-row-actions">
+            {connected && !session.blank && <>
+              <Hint label={t(archived ? 'restore' : 'archive')}><button className="dcw-quick" tabIndex={tabIndex}
+                aria-label={`${t(archived ? 'restore' : 'archive')}: ${title}`} disabled={busy}
+                onClick={archived ? () => void vm.archiveSession(source.id, session.id, false) : confirmArchive}>
+                {archived ? <IconUnarchiveOutlineRegular size={14} /> : <IconArchiveOutlineRegular size={14} />}
+              </button></Hint>
+              {!archived && <Hint label={t(pinned ? 'unpin' : 'pin')}><button className="dcw-quick" tabIndex={tabIndex}
+                aria-label={`${t(pinned ? 'unpin' : 'pin')}: ${title}`} disabled={busy}
+                onClick={() => void vm.pinSession(source.id, session.id, !pinned)}>
+                {pinned ? <IconPinFillRegular size={14} /> : <IconPinOutlineRegular size={14} />}
+              </button></Hint>}
+            </>}
+            <Actions label={`${t('actions')}: ${title}`} disabled={busy} connected={connected} authority={source.id === 'local' ? undefined : source.info?.transportId} tabIndex={tabIndex}
             items={[
               ...(archived
                 ? [{ id: 'restore', label: t('restore'), disabled: !connected, run: () => void vm.archiveSession(source.id, session.id, false) }]
@@ -294,7 +309,7 @@ function WorkspaceRow({ row, source, state, vm, t, now, chinese, navigation }: R
         <HostLabel source={source} t={t} />
         <div className="dcw-row-end"><div className="dcw-row-actions">
           <Hint label={t('newChat')}><button className="dcw-new-session" tabIndex={tabIndex} aria-label={`${t('newChat')}: ${title}`}
-            disabled={busy || !connected} onClick={() => void vm.newSession(source.id, workspace.id)}><IconNewChatOutlineRegular size={16} /></button></Hint>
+            disabled={busy || !connected} onClick={() => void vm.newSession(source.id, workspace.id)}><IconNewChatOutlineRegular size={14} /></button></Hint>
           <Actions label={`${t('actions')}: ${title}`} disabled={busy || !connected} authority={source.id === 'local' ? undefined : source.info?.transportId} tabIndex={tabIndex} items={[
             { id: 'new', label: t('newChat'), run: () => void vm.newSession(source.id, workspace.id) },
             { id: 'rename', label: t('rename'), run: () => vm.edit(key) },
@@ -358,26 +373,30 @@ export function WorkspaceBrowser(props: WorkspaceBrowserProps) {
 
   return <section className="dcw" data-section-scroller={bindScrollerRef ? (state.searchOpen ? 'search' : 'list') : undefined} aria-label={t('title')}>
     <UiStyles /><style>{workspaceBrowserCss}</style>
-    <header className="dcw-header"><h2>{t('title')}</h2><div className="dcw-header-actions">
-      <Hint label={t('search')}><button ref={searchToggle} className="dcw-icon" aria-label={t('search')} aria-expanded={state.searchOpen} aria-controls={state.searchOpen ? searchId : undefined}
-        onClick={() => vm.setSearchOpen(!state.searchOpen)}><IconSearchOutlineRegular size={16} /></button></Hint>
-      <Menu open={filterOpen} onClose={() => setFilterOpen(false)} portal dense align="end" selectedId={state.filter}
-        items={(['active', 'pinned', 'archived'] as const).map(id => ({ id, label: t(id) }))}
-        onSelect={id => { vm.setFilter(id as WorkspaceFilter); setFilterOpen(false) }}
-        anchor={<button className="dcw-icon" aria-label={t('filter')} title={t('filter')} aria-haspopup="menu" aria-expanded={filterOpen}
-          data-active={state.filter !== 'active' || undefined} onClick={() => setFilterOpen(!filterOpen)}><IconSlidersTwoOutlineRegular size={16} /></button>} />
-      <Hint label={t('add')}><button className="dcw-icon" aria-label={t('add')} disabled={state.pending.has(WORKSPACE_ADD_KEY)}
-        onClick={() => void vm.addWorkspace()}><IconProjectAddOutlineRegular size={16} /></button></Hint>
-    </div></header>
-    {state.searchOpen && <div id={searchId} className="dcw-search"><input ref={search} type="search" aria-label={t('search')} placeholder={t('search')}
-      aria-controls={listId} aria-describedby={searchHintId} value={state.query} maxLength={500} onChange={event => vm.setQuery(event.target.value)}
-      onKeyDown={event => {
-        if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); vm.setSearchOpen(false); searchToggle.current?.focus({ preventScroll: true }) }
-        if (event.key === 'Enter' && state.rows.some(row => row.workspaces.length || row.looseSessions.length)) {
-          event.preventDefault(); event.stopPropagation(); focus(workspaceFocusRows(state.rows)[0]?.key)
-        }
-      }} /><span id={searchHintId} className="dcw-sr-only">{t('searchHint')}</span></div>}
+    <header className="dcw-header">
+      <h2 className={state.searchOpen ? 'dcw-sr-only' : undefined}>{t('title')}</h2>
+      {state.searchOpen && <div id={searchId} className="dcw-search"><input ref={search} type="search" aria-label={t('search')} placeholder={t('search')}
+        aria-controls={listId} aria-describedby={searchHintId} value={state.query} maxLength={500} onChange={event => vm.setQuery(event.target.value)}
+        onKeyDown={event => {
+          if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); vm.setSearchOpen(false); searchToggle.current?.focus({ preventScroll: true }) }
+          if (event.key === 'Enter' && state.rows.some(row => row.workspaces.length || row.looseSessions.length)) {
+            event.preventDefault(); event.stopPropagation(); focus(workspaceFocusRows(state.rows)[0]?.key)
+          }
+        }} /><span id={searchHintId} className="dcw-sr-only">{t('searchHint')}</span></div>}
+      <div className="dcw-header-actions">
+        <Hint label={t('search')}><button ref={searchToggle} className="dcw-icon" aria-label={t('search')} aria-expanded={state.searchOpen} aria-controls={state.searchOpen ? searchId : undefined}
+          onClick={() => vm.setSearchOpen(!state.searchOpen)}>
+          {state.searchOpen ? <IconCloseOutlineRegular size={16} /> : <IconSearchOutlineRegular size={16} />}</button></Hint>
+        <Menu open={filterOpen} onClose={() => setFilterOpen(false)} portal dense align="end" selectedId={state.filter}
+          items={(['active', 'pinned', 'archived'] as const).map(id => ({ id, label: t(id) }))}
+          onSelect={id => { vm.setFilter(id as WorkspaceFilter); setFilterOpen(false) }}
+          anchor={<button className="dcw-icon" aria-label={t('filter')} title={t('filter')} aria-haspopup="menu" aria-expanded={filterOpen}
+            data-active={state.filter !== 'active' || undefined} onClick={() => setFilterOpen(!filterOpen)}><IconSlidersTwoOutlineRegular size={16} /></button>} />
+        <Hint label={t('add')}><button className="dcw-icon" aria-label={t('add')} disabled={state.pending.has(WORKSPACE_ADD_KEY)}
+          onClick={() => void vm.addWorkspace()}><IconProjectAddOutlineRegular size={16} /></button></Hint>
+      </div>
+    </header>
     {state.error !== undefined && <div className="dcw-error" role="alert">
       <span>{t('failed')}</span>
       <button className="dcw-icon" aria-label={t('dismiss')} onClick={() => vm.dismissError()}><IconCloseOutlineRegular size={16} /></button>

@@ -42,7 +42,7 @@ export const workspaceBrowserCss = `
   gap: 4px;
   height: 36px;
   margin: 2px -4px 4px 0;
-  padding-left: 4px;
+  padding-left: var(--dsh-sidebar-row-padding, 4px);
   color: var(--dsw-alias-label-tertiary);
 }
 .dcw-header h2 {
@@ -73,7 +73,7 @@ export const workspaceBrowserCss = `
 .dcw.dcw-rail { align-items: center; gap: 12px; padding: 0; }
 .dcw-rail .dcw-icon { width: 36px; height: 36px; border-radius: var(--dsw-radius-md, 8px); }
 .dcw-rail .dcw-icon svg { width: 18px; height: 18px; }
-.dcw-search { flex: none; padding: 0 4px 8px; }
+.dcw-search { flex: 1; min-width: 0; }
 .dcw-search input {
   width: 100%;
   min-width: 0;
@@ -110,13 +110,13 @@ export const workspaceBrowserCss = `
   display: flex;
   align-items: center;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 calc(var(--dsh-sidebar-row-padding, 8px) - var(--dsh-sidebar-paint-inset, 0px));
   border-radius: var(--dsw-radius-md, 8px);
 }
 .dcw-row:hover, .dcw-row[data-selected], .dcw-row:has(.dcw-action-trigger[aria-expanded=true]) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-.dcw-project-row { height: 34px; gap: 6px; }
+.dcw-project-row { height: 32px; gap: 6px; }
 .dcw-session-row { height: 32px; gap: 0; }
 .dcw-row[data-archived] .dcw-title { color: var(--dsw-alias-label-caption); }
 .dcw .dcw-open {
@@ -179,8 +179,9 @@ export const workspaceBrowserCss = `
 }
 .dcw-metadata svg { color: var(--dsw-alias-label-caption); }
 .dcw-row-actions { gap: 15px; opacity: 0; }
+.dcw-session-row .dcw-row-actions { gap: 4px; }
 .dcw-actions { display: inline-flex; flex: none; align-items: center; }
-.dcw .dcw-action-trigger, .dcw .dcw-new-session {
+.dcw .dcw-quick, .dcw .dcw-action-trigger, .dcw .dcw-new-session {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -191,7 +192,7 @@ export const workspaceBrowserCss = `
   border-radius: var(--dsw-radius-xs, 4px);
   color: var(--dsw-alias-label-tertiary);
 }
-.dcw .dcw-action-trigger:hover, .dcw .dcw-new-session:hover { color: var(--dsw-alias-label-primary); }
+.dcw .dcw-quick:hover, .dcw .dcw-action-trigger:hover, .dcw .dcw-new-session:hover { color: var(--dsw-alias-label-primary); }
 .dcw-row:where(:hover, :focus-within, :has(.dcw-action-trigger[aria-expanded=true])) .dcw-row-actions { opacity: 1; }
 .dcw-row:where(:hover, :focus-within, :has(.dcw-action-trigger[aria-expanded=true])) .dcw-metadata { opacity: 0; }
 

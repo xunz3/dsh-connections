@@ -4,6 +4,8 @@ Connections supplies one local navigation surface for workspaces owned by differ
 
 ## Interaction
 
+With no saved SSH connections, Harness owns the complete sidebar workspace tree, row extensions and shortcuts. Saving the first connection activates the unified list. Disconnecting keeps it available for reconnection. Removing the last connection restores the native tree.
+
 The existing sidebar contains local and connected remote workspaces together. Remote rows show a quiet computer name and connection status. A row's identity combines the saved connection ID with its native workspace or session ID. Local is the reserved source `local`.
 
 Selecting a session changes the central content through its owning Host's native navigation. Source-labelled list actions and the New Session keyboard command follow the selected source. The independently deployed native brand/New Session button retains local semantics and returns to this computer; Connections does not replace its injected service. Remote content and files remain native documents in the main area. Selecting a local row closes only the remote view, leaving its Host and tasks running.
@@ -16,7 +18,9 @@ Opening remote content keeps a visible loading state until the delegated native 
 
 ## Native composition
 
-The local patch leaves the native sidebar deployed. Connections only shadows sidebar.workspaces through the public slot with priority -1; a competing negative-priority provider causes withdrawal instead of silently taking ownership. Native brand, rail, menus, child declarations, services and tracker remain unchanged. The header/list aliases and subscriptions are owned effects and are withdrawn on failure or unload.
+The local patch leaves the native sidebar deployed. While a connection is configured, Connections shadows sidebar.workspaces through the public slot with priority -1; a competing negative-priority provider causes withdrawal instead of silently taking ownership. Native brand, rail, menus, child declarations, services and tracker remain unchanged. The header/list aliases and subscriptions are owned effects and are withdrawn on failure or unload.
+
+The unified list bundles the reviewed Workspace icons and relative-time formatter from UI primitives. It uses the shell section scroller and native directory flow. Search expands in the toolbar. Hover or focus a session for archive, restore and pin actions. These actions route through the source-qualified controller because the built-in row actions resolve IDs against the local Host. The unified list does not mount third-party session row slots.
 
 No native sidebar factory or copied CSS is built into Connections. A client factory/import failure, entry disable or whole-bundle disable cannot remove that independently owned shell. The unavoidable tradeoff is the native brand's local New Session semantics. Existing shortcut interception is separately checked and reversible; a failed contract withdraws only remote routing.
 

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertNativeShortcutRegistry } from './native-shortcuts.mjs'
-import { assertNativeSettingsSlots, nativeSettingsPackages } from './native-contracts.mjs'
+import { workspacePrimitives, assertNativeSettingsSlots, nativeSettingsPackages } from './native-contracts.mjs'
 import { createHash } from 'node:crypto'
 
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
@@ -56,6 +56,18 @@ for (const id of ['@deepseek-ai/dsh-client-shortcuts',
   nativeInputs.packages.push({ name: metadata.name, version: metadata.version, clientIntegrity: integrity(source) })
 }
 assertNativeSettingsSlots(settingsSources)
+const primitivesId = '@deepseek-ai/dsh-client-ui-primitives'
+const primitivesSource = await readFile(new URL(import.meta.resolve(primitivesId)), 'utf8')
+const primitivesMeta = JSON.parse(await readFile(new URL(import.meta.resolve(primitivesId + '/package.json')), 'utf8'))
+if (primitivesMeta.version !== versions.local) throw new Error('Workspace primitives must match the reviewed build input')
+nativeInputs.packages.push({ name: primitivesId, version: primitivesMeta.version, clientIntegrity: integrity(primitivesSource) })
+const workspaceUi = {
+  name: 'workspace-primitives',
+  setup(build) {
+    build.onResolve({ filter: /^@deepseek-ai\/dsh-client-ui-primitives$/ }, () => ({ path: primitivesId, namespace: 'workspace-ui' }))
+    build.onLoad({ filter: /.*/, namespace: 'workspace-ui' }, () => ({ contents: workspacePrimitives(primitivesSource), resolveDir: process.cwd() }))
+  },
+}
 for (const id of ['native-settings.mjs', 'native-shortcuts.mjs', 'native-contracts.mjs']) {
   nativeInputs.adapters.push({ path: `scripts/${id}`, integrity: integrity(await readFile(new URL(id, import.meta.url))) })
 }
@@ -91,7 +103,7 @@ await writeFile('dist/contracts.json', contractManifest)
 await writeFile('dist/native-ui.LICENSE', uiLicense)
 await build({ entryPoints: ['src/host/index.ts'], outdir: 'dist/host', bundle: true, packages: 'external', platform: 'node', format: 'esm', target: 'node22' })
 // Local native sidebar/layout providers keep independent ownership.
-const client = await build({ entryPoints: ['src/client/index.tsx'], bundle: true, packages: 'external', platform: 'browser', format: 'cjs', target: 'es2022', write: false, metafile: true })
+const client = await build({ entryPoints: ['src/client/index.tsx'], plugins: [workspaceUi], bundle: true, packages: 'external', platform: 'browser', format: 'cjs', target: 'es2022', write: false, metafile: true })
 assertClientRuntimeImports(client)
 await writeFile('dist/client.js', moduleBundle(client.outputFiles[0].text))
 

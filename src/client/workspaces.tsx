@@ -154,7 +154,7 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
     onBlocked: (_command, source) => { if (controller.getSnapshot()?.id === source) controls?.blocked() },
   })
   // Command ownership follows the view controller even when the sidebar is unmounted.
-  ctx.effect(() => onCommands?.(resolveCommand) ?? (() => {}))
+  ctx.effect(() => onCommands?.((command, context) => ownsWorkspaces() ? resolveCommand(command, context) : undefined) ?? (() => {}))
   ctx.effect(() => ctx.locale.register('connections.workspace', { en, zh }))
   const t = ctx.locale.bind('connections.workspace') as WorkspaceTranslate
   ctx.effect(() => () => controller.dispose())
@@ -256,16 +256,21 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
       const conflict = () => ctx.slots.entries('sidebar.workspaces').some(entry => entry.component !== Browser && (entry.options.priority ?? 0) < 0)
       ownsWorkspaces = () => remove !== undefined && !conflict() && ctx.slots.entriesOfSlot('sidebar.workspaces')[0]?.component === Browser
       const retire = () => {
+        const losingOwnership = workspaceReady
         workspaceReady = false
         stopDelegate?.(); stopDelegate = undefined
         remove?.(); remove = undefined
-        if (controller.getSnapshot()) controller.close()
+        if (losingOwnership && controller.getSnapshot()) controller.close()
       }
       const sync = () => {
         if (syncing || failed) return
         syncing = true
         try {
-          if (conflict()) {
+          // Leave the entire native tree (including third-party row slots) mounted
+          // until there is a configured Host. Offline Hosts still need reconnect.
+          if (controller.getCatalogs().sources.length === 1) {
+            retire()
+          } else if (conflict()) {
             if (!warned) ctx.logger.warn('Connections left sidebar.workspaces to another priority provider; remote workspace navigation is unavailable.')
             warned = true
             retire()
@@ -277,8 +282,8 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
               }, Browser)
               stopDelegate = delegate('sidebar.workspaces.directoryFlow', 'connections.local.sidebarDirectoryFlow', undefined, () => { failed = true; retire() })
             }
+            if (workspaceReady && !ownsWorkspaces() && controller.getSnapshot()) controller.close()
             workspaceReady = ownsWorkspaces()
-            if (!workspaceReady && controller.getSnapshot()) controller.close()
           }
         } catch {
           failed = true
@@ -286,9 +291,16 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
           ctx.logger.warn('Connections could not compose sidebar.workspaces; native navigation is preserved.')
         } finally { syncing = false }
       }
+      let unified = controller.getCatalogs().sources.length > 1
+      const offSources = controller.subscribe(() => {
+        const next = controller.getCatalogs().sources.length > 1
+        if (next === unified) return
+        unified = next
+        sync()
+      })
       const unsubscribe = ctx.slots.subscribe('sidebar.workspaces', sync)
       sync()
-      return () => { unsubscribe(); ownsWorkspaces = () => false; retire() }
+      return () => { offSources(); unsubscribe(); ownsWorkspaces = () => false; retire() }
     })
     // The empty-state picker keeps its native adoption semantics for this computer.
     ctx.slots.inject('conversation.hero.workspace.directoryFlow', () => {

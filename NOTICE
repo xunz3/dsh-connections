@@ -10,7 +10,8 @@ dsh-connections includes adapted portions and control behavior of DeepSeek Harne
     behavior, layout patterns and relative-time buckets from the published
     keyboard-composition, useModalLayer, focus, Menu, Modal and relativeTime
     implementations. Classes are plugin-prefixed; styling uses theme aliases.
-    The simple control SVG paths are original Connections artwork.
+    The unified Workspace bundles the native Regular icons and relativeTime.
+    Other control SVG paths are original Connections artwork.
 
 Copyright (c) 2026 DeepSeek. These adapted portions are licensed under the MIT
 License. The original control license is included as dist/native-ui.LICENSE in

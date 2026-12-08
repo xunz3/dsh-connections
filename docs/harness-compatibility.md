@@ -4,7 +4,7 @@
 
 | Component | Admitted Harness versions |
 | --- | --- |
-| Connections 0.1.11 on the local Host | `>=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.5 <0.3.0-0` |
+| Connections 0.1.12 on the local Host | `>=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.5 <0.3.0-0` |
 | Remote content bundle | `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.5` |
 | New managed installation | Starts with `0.2.2-rc.5` |
 | Explicit remote update default | Latest admitted version, `0.2.2-rc.5` |

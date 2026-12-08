@@ -40,3 +40,31 @@ export function assertNativeSettingsSlots(sources) {
 }
 
 export const nativeSettingsPackages = Object.keys(expected)
+
+// The published barrel also initializes Markdown, syntax highlighting and CSS.
+// Keep only self-contained SVG components and the pure clock formatter. Bundle
+// them with React so no Client module has to be resolvable inside the Host.
+export function workspacePrimitives(source) {
+  const file = ts.createSourceFile('primitives.js', source, ts.ScriptTarget.Latest, true)
+  const declarations = new Map()
+  for (const node of file.statements) {
+    if (ts.isFunctionDeclaration(node) && node.name?.text === 'relativeTime') declarations.set('relativeTime', node)
+    if (!ts.isVariableStatement(node) || node.declarationList.declarations.length !== 1) continue
+    const name = node.declarationList.declarations[0].name.getText(file)
+    if (/^\w+(Artwork|Regular)$/.test(name)) declarations.set(name, node)
+  }
+  const names = ['ArchiveOutline', 'UnarchiveOutline', 'PinOutline', 'PinFill', 'FolderClose', 'FolderOpen',
+    'TriangleRightFill', 'SearchOutline', 'SlidersTwoOutline', 'ProjectAddOutline', 'NewChatOutline', 'CloseOutline', 'EllipsisOutline']
+  const read = name => {
+    const node = declarations.get(name)
+    if (!node) throw new Error(`Missing native workspace primitive: ${name}`)
+    return node.getText(file)
+  }
+  return ['import { jsx, jsxs } from "react/jsx-runtime"', 'export ' + read('relativeTime'),
+    ...names.flatMap(name => {
+      const component = read(`Icon${name}Regular`)
+      const artwork = /jsx\((\w+Artwork),/.exec(component)?.[1]
+      if (!artwork) throw new Error(`Unsupported native workspace icon: ${name}`)
+      return [read(artwork), 'export ' + component]
+    })].join('\n')
+}

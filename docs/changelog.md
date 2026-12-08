@@ -2,6 +2,12 @@
 
 Selected changes from 0.1.6 onward. Runtime requirements and migration instructions are maintained in [Harness compatibility](harness-compatibility.md).
 
+## 0.1.12
+
+- Keep the native workspace tree and default shortcuts when no SSH connections are configured. Removing the last connection restores them automatically.
+- Use Harness icons, relative times and inline toolbar search in the unified list. Offline projects remain available for reconnection.
+- Pin, unpin, archive or restore sessions from the row on hover or keyboard focus. Archiving running work still requires confirmation on the owning Host.
+
 ## 0.1.11
 
 - Admit local Harness 0.2.2-rc.5 and later 0.2 releases while retaining the 0.2.1-rc.5 build baseline.

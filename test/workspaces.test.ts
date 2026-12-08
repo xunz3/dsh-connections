@@ -1192,6 +1192,17 @@ test('native slot delegation preserves the original leaf and follows its registr
     assert.equal(controller.getSnapshot(), undefined)
     await controller.open(first, { kind: 'session', id: 'chat' })
     assert.equal(controller.getSnapshot()?.phase, 'ready')
+    const configured = f.rows
+    f.rows = []
+    await controller.refresh()
+    assert.equal(core.entriesOfSlot('sidebar.workspaces')[0].component, nativeList)
+    assert.equal(controller.getSnapshot(), undefined)
+    assert.equal(core.specDynamic('connections.local.sidebarDirectoryFlow'), undefined)
+    f.rows = configured.map(row => ({ ...row, phase: 'disconnected' }))
+    await controller.refresh()
+    assert.equal(core.entriesOfSlot('sidebar.workspaces')[0].options.priority, -1, 'offline Hosts remain visible')
+    await controller.open(first, { kind: 'session', id: 'chat' })
+    assert.equal(controller.getSnapshot()?.phase, 'ready')
     for (const dispose of injections.reverse()) dispose()
     injections.length = 0
     assert.equal(controller.getSnapshot(), undefined, 'unmounting the shadow list also releases its remote view')

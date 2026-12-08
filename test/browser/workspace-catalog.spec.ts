@@ -181,3 +181,15 @@ test('owned action menu escapes scroll clipping through the browser top layer an
   await expect(menu).toHaveCount(0)
   await expect(trigger).toBeFocused()
 })
+
+test('row shortcuts target the owning Host and confirm before stopping work', async ({ page }) => {
+  await page.goto('/catalog')
+  const remote = page.locator('[data-source-id="remote"]')
+  await remote.getByRole('button', { name: 'Remote discussion · devbox', exact: true }).hover()
+  await remote.getByRole('button', { name: 'Pin: Remote discussion', exact: true }).click()
+  await remote.getByRole('button', { name: 'Archive: Remote discussion', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Stop and archive chat?' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect(await fixture(page)).toEqual([['pinSession', 'remote', 'same', true]])
+})
