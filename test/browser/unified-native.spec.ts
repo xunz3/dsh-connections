@@ -365,8 +365,11 @@ async function verifyLoadingAcknowledgement(page: Page, open: () => Promise<void
     const remote = page.frameLocator('iframe[title="Remote workspace"]')
     await expect(remote.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
     await dismissWelcome(remote)
+    // The frame mounts before the workspace and session stores become ready.
+    // Capture the actual presentation report, then inspect both surfaces while
+    // the parent is still waiting for that acknowledgement.
+    await expect.poll(() => received, { timeout: 30_000 }).toBe(true)
     await expect(remote.getByRole('dialog', { name: /^(Select Workspace Directory|Select folder)$/ })).toBeVisible()
-    await expect.poll(() => received, { timeout: 15_000 }).toBe(true)
     await expect(page.locator('.dc-remote-loading')).toBeVisible()
     const pending = await remoteView(remote)
     expect(pending!.presentedRevision).toBeLessThan(pending!.revision)

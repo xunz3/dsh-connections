@@ -1,9 +1,10 @@
 import type { InvocationDescriptor, TypertCodec, TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
+import { CONNECTIONS_PACKAGE } from './contracts.js'
 import { parseDeleteDiagnostic, parseDiagnosticDeleteResult, parseDiagnosticExportResult, parseDiagnosticList, parseDiagnosticRef, parseId, parseOpenResult, parseSave, parseSshCheck, parseSshHosts, parseTarget, parseUpdate, parseView, parseViews } from './validation.js'
 import { parseWorkspaceCall, parseWorkspaceCallResult } from './workspace-rpc.js'
 
 export const RPC_NAMESPACE = 'connections'
-export const RPC_PACKAGE = '@xunz03/dsh-connections'
+export const RPC_PACKAGE = CONNECTIONS_PACKAGE
 
 function codec<T>(name: string, parse: (value: unknown) => T): TypertCodec<T> {
   return { mode: 'strict', typeSymbol: `${RPC_PACKAGE}#${name}`, create: () => ({ parse }) }

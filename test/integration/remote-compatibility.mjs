@@ -85,7 +85,7 @@ for (const prefix of installations) {
         if (deadline.aborted) throw new Error(`Native ${version} timed out on ${path} ${body.op ?? ''}`)
         throw error
       })
-      assert.equal(response.status, 200)
+      assert.equal(response.status, 200, `Native ${version} returned HTTP ${response.status} for ${path} ${body.op ?? ''}`)
       return response.json()
     }
     async function rpc(method, args, service = 'pluginManager') {
@@ -120,6 +120,21 @@ for (const prefix of installations) {
     // boundary instead of reusing a pre-install owner session in this fixture.
     cookie = await authenticate('post-repair')
     assert.equal((await rpc('setPluginEnabled', { id: entries[0].entryId, enabled: true })).application, 'applied')
+    // As in managed activation, retry observations only. An applied configuration
+    // change can still have a pending runtime, or a dependency that failed.
+    const deadline = Date.now() + 10_000
+    for (;;) {
+      const active = (await rpc('listPlugins', {})).filter(row => row.moduleName === local.name)
+      assert.equal(active.length, 1)
+      assert.equal(active[0].entryId, entries[0].entryId)
+      assert.equal(active[0].enabled, true)
+      if (active[0].fiberPhase === 'active') break
+      assert(['pending', 'loading'].includes(active[0].fiberPhase) && Date.now() < deadline, `Native ${version} did not activate after repair`)
+      await pause(250)
+    }
+    // CLI maintenance, the connected workspace and the guest browser each
+    // exchange the launch URL independently in the production connection flow.
+    cookie = await authenticate('workspace')
     const catalog = await post('/api/connections/workspaces', { op: 'catalog', protocol: WORKSPACE_PROTOCOL })
     assert.equal(catalog.ok, true)
     // Protocol 3 bootstraps the child from its parent's presentation before any
@@ -146,12 +161,22 @@ for (const prefix of installations) {
       })
       browser = await chromium.launch({ headless: true })
       const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1000, height: 760 } })
-      const equals = cookie.indexOf('=')
-      await context.addCookies([{ name: cookie.slice(0, equals), value: cookie.slice(equals + 1), url: origin, httpOnly: true, sameSite: 'Strict' }])
+      const login = await context.request.get(launch, { maxRedirects: 0 })
+        .catch(() => { throw new Error(`Native ${version} browser authentication failed`) })
+      assert.equal(login.status(), 303)
+      assert.equal(login.headers().location, './')
       const page = await context.newPage()
+      // Preserve renderer diagnostics even when a missing root causes the
+      // first assertion to time out. Keep the owner's URL and channel private.
       const errors = []
-      page.on('pageerror', error => errors.push(error.message))
-      await page.goto(origin + '/#connections-view=' + view.value.channel)
+      page.on('pageerror', error => {
+        const name = error.name === 'SlotAssemblyError' ? 'SlotAssemblyError' : 'page error'
+        console.error(`Native ${version}: ${name} in the embedded document`)
+        errors.push(name)
+      })
+      const document = await page.goto(origin + '/#connections-view=' + view.value.channel)
+        .catch(() => { throw new Error(`Native ${version} guest document failed to load`) })
+      assert.equal(document?.status(), 200, `Native ${version} guest document returned HTTP ${document?.status()}`)
       await expect(page.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30000 })
       const preview = page.getByRole('button', { name: 'Continue', exact: true })
       if (await preview.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await preview.click()

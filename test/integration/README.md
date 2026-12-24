@@ -69,7 +69,7 @@ apply the new code without restarting the Host. It removes the test bundle after
 the check and leaves the Connections bundle running:
 
 ```sh
-node test/integration/native-reload.mjs /tmp/dsh-connections-unified-qa
+node --import tsx test/integration/native-reload.mjs /tmp/dsh-connections-unified-qa
 ```
 
 ```sh
@@ -112,13 +112,17 @@ remote Host and `stop` closes only its local Host and SSH listener.
 Remote-version acceptance uses independently installed runtime prefixes and the
 built remote archive. It checks the native compatibility evaluator, actual CLI
 installation and activation, damaged-file repair, and optional Chromium
-workspace/Settings navigation. Protocol 3 supplies parent presentation before
+workspace/Settings navigation. It verifies that the installed entry is active
+after repair and authenticates the workspace and browser separately.
+Protocol 3 supplies parent presentation before
 the child boots, then verifies live Locale/Theme changes without writing remote
 UI preferences. All Host homes are temporary; no model is called:
 
 ```sh
 DSH_QA_BROWSER=1 node --import tsx test/integration/remote-compatibility.mjs \
-  /tmp/isolated-harness-rc2 /tmp/isolated-harness-rc3 /tmp/isolated-harness-rc5
+  /tmp/harness/0.2.1-rc.2 /tmp/harness/0.2.1-rc.3 /tmp/harness/0.2.1-rc.5 \
+  /tmp/harness/0.2.2-rc.5 /tmp/harness/0.3.0-rc.4 /tmp/harness/0.3.0-rc.5 \
+  /tmp/harness/0.4.0-alpha.1
 ```
 
 Each prefix must already contain the respective exact `@deepseek-ai/dsh` npm

@@ -1,4 +1,5 @@
 import { WORKSPACE_PROTOCOL } from '../../src/shared/workspace-protocol.ts'
+import versions from '../../src/shared/harness-versions.json' with { type: 'json' }
 /** Same-version CLI bundle updates reconcile through native PluginManager, without restarting the owned Host. */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -44,11 +45,12 @@ async function rpc(method, args) {
 }
 async function cli(args, logName) {
   const env = {
-    ...process.env, DSH_HOME: join(directory, 'remote-home'), DSH_AGENTS_HOME: join(directory, 'remote-agents'),
+    ...process.env, pnpm_config_package_import_method: 'copy',
+    DSH_HOME: join(directory, 'remote-home'), DSH_AGENTS_HOME: join(directory, 'remote-agents'),
     PATH: `${join(directory, 'bin')}:${dirname(metadata.node)}:${process.env.PATH}`,
   }
   try {
-    const result = await execute(metadata.node, [metadata.cli, 'plugin', '--profile', 'web', ...args], { cwd: directory, env, timeout: 120000 })
+    const result = await execute(metadata.node, [metadata.remoteCli ?? metadata.cli, 'plugin', '--profile', 'web', ...args], { cwd: directory, env, timeout: 120000 })
     await writeFile(join(work, logName), result.stdout + result.stderr, { mode: 0o600 })
   } catch (error) {
     await writeFile(join(work, logName), String(error.stdout ?? '') + String(error.stderr ?? ''), { mode: 0o600 })
@@ -60,7 +62,7 @@ async function archive(marker) {
   await mkdir(folder, { recursive: true, mode: 0o700 })
   await writeFile(join(folder, 'package.json'), JSON.stringify({
     name: packageName, version: '0.0.1', type: 'module', exports: './index.mjs',
-    engines: { dsh: '>=0.2.1-rc.2 <0.3.0' }, dsh: { bundle: { patch: './cordis.patch.yml' } },
+    engines: { dsh: versions.remote.join(' || ') }, dsh: { bundle: { patch: './cordis.patch.yml' } },
   }))
   await writeFile(join(folder, 'cordis.patch.yml'), JSON.stringify([{ insert: [{ id: 'connections-native-reload-probe', name: packageName }] }]))
   await writeFile(join(folder, 'index.mjs'), `export const inject = ['connection'];

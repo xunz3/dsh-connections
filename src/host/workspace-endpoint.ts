@@ -1,5 +1,5 @@
 import type { LocalPresentation, SurfaceRequest, SurfaceActionResult } from '../shared/view-surface-protocol.js'
-import { CONNECTION_CONTRACTS, matchingConnectionContracts } from '../shared/contracts.js'
+import { CONNECTION_CONTRACTS, CONNECTIONS_PACKAGE, matchingConnectionContracts } from '../shared/contracts.js'
 import harnessVersions from '../shared/harness-versions.json' with { type: 'json' }
 import { randomBytes } from 'node:crypto'
 import { workspaceCatalogRevision } from './workspace-catalog-revision.js'
@@ -35,6 +35,8 @@ interface NativeSessionSummary {
   readonly projections?: { readonly values: { readonly title?: unknown } }
 }
 export interface WorkspaceEndpointServices {
+  /** Only the dedicated Web profile provides the embedded client. */
+  clientModules?: { rebuilt(id: string): string | undefined }
   workspaceRegistry: {
     list(): readonly NativeWorkspace[]
     readonly environments?: { mainDirectory(id: string): string }
@@ -294,6 +296,11 @@ export class WorkspaceEndpoint {
         // The native factories are still version-reviewed inputs. Plugin-owned
         // contract numbers alone must never admit an unreviewed native runtime.
         if (this.nativeVersion !== 'unknown' && !harnessVersions.remote.includes(this.nativeVersion)) throw new EndpointError('INCOMPATIBLE_PROTOCOL')
+        // Repair can finish before the native bundle watcher polls. Publish
+        // the current client before the new guest reads its boot graph, or
+        // HMR can withdraw its only root mid-render. Unchanged files are a
+        // metadata-only check. A failed check must leave the old lease intact.
+        if (this.services.clientModules && !this.services.clientModules.rebuilt(CONNECTIONS_PACKAGE)) throw new EndpointError('UNAVAILABLE')
         this.expire()
         // A stable per-tab client ID owns one lease. Rotate the channel on reload:
         // delayed cleanup or reports from the previous document cannot affect it.
@@ -499,7 +506,9 @@ function json(body: string, status: number): Response {
 /** Native exact Fetch routes admit only owner Peers, on Web and Desktop carriers. */
 export function installWorkspaceEndpoint(ctx: Context, options: { embedded?: boolean; nativeVersion?: string } = {}): WorkspaceEndpointHandle {
   let active: WorkspaceEndpoint | undefined
-  ctx.inject(['connection', 'workspaceRegistry', 'workspaceController', 'sessionController'], child => {
+  const dependencies = ['connection', 'workspaceRegistry', 'workspaceController', 'sessionController']
+  if (options.embedded) dependencies.push('clientModules')
+  ctx.inject(dependencies, child => {
     const services = child as unknown as EndpointContext
     const endpoint = new WorkspaceEndpoint(services, { embedded: options.embedded === true, nativeVersion: options.nativeVersion })
     child.effect(() => {

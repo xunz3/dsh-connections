@@ -1,5 +1,7 @@
 import versions from './contracts.json' with { type: 'json' }
 
+export const CONNECTIONS_PACKAGE = '@xunz03/dsh-connections'
+
 /** Plugin-owned seams, not a claim about a future Harness runtime's private APIs.
  * 0 means absent: the local sidebar is native and no event/control peer exists. */
 export const CONNECTION_CONTRACTS: Readonly<ConnectionContracts> = Object.freeze({ ...versions })

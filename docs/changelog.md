@@ -11,6 +11,7 @@ Selected changes from 0.1.6 onward. Runtime requirements and migration instructi
 - Retry failed reads directly in Connections, SSH discovery and the computer picker. Keep current rows and selections during recovery.
 - Preserve the selected SSH session when closing a native first-run dialog during startup.
 - Keep managed remote clients independent so installing or repairing the same plugin in another profile cannot trigger a spurious reload through a shared hard link.
+- Ask Harness to refresh the embedded client before opening a view so a recent repair cannot leave the new page on a stale revision.
 - Adapt to grouped permission and session-log settings, the two-pane Plugins page and Cordis service names. Keep interface preferences local and execution settings on the selected Host.
 
 ## 0.1.12

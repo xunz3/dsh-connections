@@ -89,6 +89,8 @@ test('settings host metadata stays on its settings lease and consumes one valida
 test('registration uses native exact-route owner authorization and withdraws on unload', async () => {
   const ctx = new Context()
   const { services, calls } = nativeServices()
+  const published: string[] = []
+  services.clientModules = { rebuilt(id) { published.push(id); return 'current' } }
   const provider = ctx.plugin(child => {
     new ConnectionAuthentication(child)
     child.inject(['connection:authentication'], scope => { new HostConnectionService(scope, []) })
@@ -114,6 +116,7 @@ test('registration uses native exact-route owner authorization and withdraws on 
     assert.equal((await shared.fetch(new Request(`http://localhost${WORKSPACE_ENDPOINT}`), connection.browserPeer)).status, 404)
     assert.equal((await shared.fetch(new Request(`http://localhost${WORKSPACE_ENDPOINT}/other`, { method: 'POST' }), connection.browserPeer)).status, 404)
     const channel = (await call(endpoint, { op: 'openView', protocol: WORKSPACE_PROTOCOL, clientId: 'tab-1' })).channel
+    assert.deepEqual(published, ['@xunz03/dsh-connections'])
     const pending = endpoint.handle({ op: 'pollView', channel, afterRevision: 0 }, new AbortController().signal)
     await plugin.dispose()
     failure(await pending, 'UNAVAILABLE')
@@ -332,6 +335,32 @@ test('settings navigation has a native presentation and close acknowledgement wi
     assert.equal(closed.error, 'SETTINGS_CLOSED')
     assert.deepEqual(calls, [])
   } finally { endpoint.dispose() }
+})
+
+test('only a compatible guest refreshes its own bundle, before replacing an existing view', async () => {
+  const { services } = nativeServices()
+  const revisions: string[] = []
+  let revision: string | undefined = 'first'
+  services.clientModules = { rebuilt(id) { revisions.push(id); return revision } }
+  const endpoint = new WorkspaceEndpoint(services)
+  const local = new WorkspaceEndpoint(services, { embedded: false })
+  const signal = new AbortController().signal
+  const open = { op: 'openView', protocol: WORKSPACE_PROTOCOL, clientId: 'tab' } as const
+  try {
+    failure(await local.handle(open, signal), 'NOT_EMBEDDED')
+    failure(await endpoint.handle({ ...open, protocol: WORKSPACE_PROTOCOL + 1 } as WorkspaceRequest, signal), 'INCOMPATIBLE_PROTOCOL')
+    await call(endpoint, { op: 'catalog', protocol: WORKSPACE_PROTOCOL })
+    assert.deepEqual(revisions, [])
+    const { channel } = await call(endpoint, open)
+    revision = undefined
+    failure(await endpoint.handle(open, signal), 'UNAVAILABLE')
+    await call(endpoint, { op: 'viewState', channel })
+    revision = 'repaired'
+    const next = await call(endpoint, open)
+    assert.notEqual(next.channel, channel)
+    failure(await endpoint.handle({ op: 'viewState', channel }, signal), 'NOT_FOUND')
+    assert.deepEqual(revisions, Array(3).fill('@xunz03/dsh-connections'))
+  } finally { endpoint.dispose(); local.dispose() }
 })
 
 test('reload replaces the same tab lease while other tabs and stale cleanup stay isolated', async () => {
