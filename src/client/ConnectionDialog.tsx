@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { IconCloseOutlineRegular, useModalLayer } from './ui/index.js'
+import { IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useModalLayer } from './ui/index.js'
 import type { Translate } from './messages.js'
 
 /** Browser-modal dialog with plugin-owned focus, Escape and foreground coordination. */

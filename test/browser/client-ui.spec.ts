@@ -1,10 +1,11 @@
+import { inlineArtwork } from './inline-artwork.mjs'
 import { test, expect, type Page } from '@playwright/test'
 import { build } from 'esbuild'
 
 test.use({ baseURL: 'http://connections-client-ui.test' })
 let script = '', styles = ''
 test.beforeAll(async () => {
-  const result = await build({ entryPoints: ['test/browser/client-ui.fixture.tsx'], bundle: true, platform: 'browser', format: 'esm', write: false,
+  const result = await build({ plugins: [inlineArtwork], entryPoints: ['test/browser/client-ui.fixture.tsx'], bundle: true, jsx: 'automatic', platform: 'browser', format: 'esm', write: false,
     outdir: '/tmp/dsh-client-ui-dev-only', loader: { '.css': 'local-css', '.woff': 'dataurl', '.woff2': 'dataurl', '.ttf': 'dataurl' } })
   script = result.outputFiles.find(file => file.path.endsWith('.js'))!.text
   styles = result.outputFiles.filter(file => file.path.endsWith('.css')).map(file => file.text).join('\n')
@@ -144,7 +145,7 @@ for (const close of ['Escape', 'page.close'] as const) {
   })
 }
 
-test('owned popover menu inside browser-modal ConnectionDialog takes the first Escape only', async ({ page }) => {
+test('inline native menu inside browser-modal ConnectionDialog takes the first Escape only', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Open browser dialog', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Browser dialog', exact: true })
@@ -160,7 +161,7 @@ test('owned popover menu inside browser-modal ConnectionDialog takes the first E
   expect(await counts(page)).toEqual({ native: 0, owned: 0, child: 0 })
 })
 
-test('tooltip is owned and bounded, and row controls do not duplicate complete style sheets', async ({ page }) => {
+test('native tooltip is bounded, and row controls do not duplicate complete style sheets', async ({ page }) => {
   await openOwned(page)
   await page.getByRole('button', { name: 'Tooltip anchor', exact: true }).hover()
   const tooltip = page.getByRole('tooltip')
@@ -171,5 +172,5 @@ test('tooltip is owned and bounded, and row controls do not duplicate complete s
   await page.goto('/?rows')
   await expect(page.locator('.dcw-session')).toHaveCount(100)
   await expect(page.locator('style[data-connections-ui]')).toHaveCount(1)
-  await expect(page.locator('.dcui-state-dot')).toHaveCount(100)
+  await expect(page.locator('[data-state="ongoing"]')).toHaveCount(100)
 })

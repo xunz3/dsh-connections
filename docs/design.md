@@ -68,7 +68,7 @@ Only the remote SSH user's filtered absolute PATH, proxy, CA and npm network con
 
 ## Settings and plugin ownership
 
-The native Settings header selects the local Host or a remote connection. Models, credentials and plugin installations belong to that Host and its profile. Remote forms run in a separate native document; local forms are never rebound to another backend. Settings uses a view lease independent from workspace navigation. See [Settings, models and plugins](host-settings.md) for the ownership matrix and installation boundaries.
+The Host action in native Settings selects the local Host or a remote connection. Models, credentials and plugin installations belong to that Host and its profile. Remote forms run in a separate native document; local forms are never rebound to another backend. Settings uses a view lease independent from workspace navigation. See [Settings, models and plugins](host-settings.md) for the ownership matrix and installation boundaries.
 
 ## Native project and file UI
 

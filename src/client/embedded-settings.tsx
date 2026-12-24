@@ -140,9 +140,18 @@ export class EmbeddedSettingsController implements EmbeddedSettingsAdapter {
   }
 
   /** The original sidebar has committed; its native onboarding is now operable too. */
-  mounted(): void {
+  mounted(onboarding = false): void {
     const operation = this.operation
     if (!operation) return
+    // The native onboarding portal makes #root inert. Opening a second
+    // portal above it would hide Continue. Leave the launcher underneath.
+    if (onboarding) {
+      operation.mounted = false
+      operation.confirmed = false
+      operation.shell?.actions.close()
+      if (!operation.presented) { operation.presented = true; operation.resolve() }
+      return
+    }
     operation.mounted = true
     this.present(operation)
   }
@@ -182,14 +191,23 @@ export class EmbeddedSettingsController implements EmbeddedSettingsAdapter {
 
 /** Mounts the native sidebar in the frame; Settings keeps its original body portal and child declarations. */
 export function applyEmbeddedSettings(ctx: Context, layout: EmbeddedLayoutController,
-  options: { onClosed(): void; onLocalGeneral(): void; label: string; unavailableLabel: string }): EmbeddedSettingsController {
+  options: { onClosed(): void; onLocalGeneral(): void; renderReopen(reopen: () => void): React.ReactNode; unavailableLabel: string }): EmbeddedSettingsController {
   const controller = new EmbeddedSettingsController(ctx, layout, options.onClosed, options.onLocalGeneral)
   installEmbeddedPermissionSettings(ctx)
   const Launcher = () => {
     const state = useSyncExternalStore(controller.state.subscribe, controller.state.getSnapshot)
-    useEffect(() => { if (state.active) controller.mounted() }, [state.active, state.generation])
+    useEffect(() => {
+      if (!state.active) return
+      const root = document.getElementById('root')
+      controller.mounted(root?.inert)
+      if (!root) return
+      // Welcome loads its acknowledgement asynchronously after first paint.
+      const observer = new MutationObserver(() => { if (root.inert) controller.mounted(true) })
+      observer.observe(root, { attributes: true, attributeFilter: ['inert'] })
+      return () => observer.disconnect()
+    }, [state.active, state.generation])
     return state.active && !state.open && !state.returningLocal ? <div className="dc-embedded-settings-launcher">
-      {state.available ? <button type="button" onClick={() => controller.reopen()}>{options.label}</button>
+      {state.available ? options.renderReopen(() => controller.reopen())
         : <p role="status">{options.unavailableLabel}</p>}
     </div> : null
   }
@@ -202,6 +220,8 @@ export function applyEmbeddedSettings(ctx: Context, layout: EmbeddedLayoutContro
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
+    'settings.general.group.display.item': { kind: 'list'; scope: 'root'; owner: {} }
+    'settings.general.group.data.item': { kind: 'list'; scope: 'root'; owner: {} }
     'connections.settings.permission': { kind: 'single'; scope: 'root'; owner: {} }
     'connections.settings.sessionLog': { kind: 'single'; scope: 'root'; owner: {} }
   }
@@ -210,38 +230,44 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** Execution defaults and upload consent remain remote even though General belongs to Desktop. */
 export function installEmbeddedPermissionSettings(ctx: Context): void {
   const rows = [
-    { id: 'permission', slot: 'connections.settings.permission' },
-    { id: 'session-log-deepseek', slot: 'connections.settings.sessionLog' },
+    { id: 'permission', group: 'settings.general.group.display.item', slot: 'connections.settings.permission' },
+    { id: 'session-log-deepseek', group: 'settings.general.group.data.item', slot: 'connections.settings.sessionLog' },
   ] as const
   const PermissionSection = (props: PropsRenderSlots<typeof rows[number]['slot']>) => <>
     {props.renderSlot('connections.settings.permission', {})}
     {props.renderSlot('connections.settings.sessionLog', {})}
   </>
-  ctx.slots.inject('settings.general.item', () => {
-    let delegated: Array<StoredEntry | undefined> = []
-    let remove: (() => void) | undefined
-    let aliases: Array<() => void> = []
-    const clear = () => { for (const off of aliases) off(); aliases = []; remove?.(); remove = undefined }
-    const sync = () => {
-      const available = ctx.slots.entriesOfSlot('settings.general.item')
-      const entries = rows.map(row => available.find(entry => entry.options.id === row.id
-        && (!entry.children || Object.keys(entry.children).length === 0)))
-      if (entries.length === delegated.length && entries.every((entry, index) => entry === delegated[index])) return
-      clear(); delegated = entries
-      if (!entries.some(Boolean)) return
-      remove = ctx.slots.register({ name: 'settings.section', id: 'connections-permissions', order: 15,
-        label: () => ctx.locale.getSnapshot().active.startsWith('zh') ? '权限与隐私' : 'Permissions and privacy',
-        children: {
-          'connections.settings.permission': { kind: 'single', scope: 'root' },
-          'connections.settings.sessionLog': { kind: 'single', scope: 'root' },
-        },
-      }, PermissionSection)
-      entries.forEach((entry, index) => {
-        if (entry) aliases.push(ctx.slots.register({ name: rows[index].slot, inject: entry.inject, store: entry.store, locale: entry.locale } as never, entry.component as never))
-      })
-    }
-    const off = ctx.slots.subscribe('settings.general.item', sync)
-    sync()
-    return () => { off(); clear() }
-  })
+  // Group declarations can appear and disappear independently of the rows.
+  const legacy = 'settings.general.item'
+  const active = new Set<string>()
+  let delegated: Array<StoredEntry | undefined> = []
+  let remove: (() => void) | undefined
+  let aliases: Array<() => void> = []
+  const clear = () => { for (const off of aliases) off(); aliases = []; remove?.(); remove = undefined }
+  const sync = () => {
+    const entries = rows.map(row => ([row.group, legacy] as const).filter(name => active.has(name))
+      .flatMap(name => ctx.slots.entriesOfSlot(name))
+      .find(entry => entry.options.id === row.id && (!entry.children || Object.keys(entry.children).length === 0)))
+    if (entries.length === delegated.length && entries.every((entry, index) => entry === delegated[index])) return
+    clear(); delegated = entries
+    if (!entries.some(Boolean)) return
+    remove = ctx.slots.register({ name: 'settings.section', id: 'connections-permissions', order: 15,
+      label: () => ctx.locale.getSnapshot().active.startsWith('zh') ? '权限与隐私' : 'Permissions and privacy',
+      children: {
+        'connections.settings.permission': { kind: 'single', scope: 'root' },
+        'connections.settings.sessionLog': { kind: 'single', scope: 'root' },
+      },
+    }, PermissionSection)
+    entries.forEach((entry, index) => {
+      if (entry) aliases.push(ctx.slots.register({ name: rows[index].slot, inject: entry.inject, store: entry.store, locale: entry.locale } as never, entry.component as never))
+    })
+  }
+  for (const name of [legacy, ...rows.map(row => row.group)] as const) {
+    ctx.slots.inject(name, () => {
+      active.add(name)
+      const off = ctx.slots.subscribe(name, sync)
+      sync()
+      return () => { off(); active.delete(name); sync() }
+    })
+  }
 }

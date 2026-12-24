@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 /** Match the native semantic foreground without importing its private layer map. */
-export const modalSelector = '[role="dialog"][aria-modal="true"], [role="menu"]'
+export const modalSelector = '[role="dialog"][aria-modal="true"], [role="menu"]:not([data-menu-popup] [role="menu"]), [data-menu-popup]'
 interface Layer { element: HTMLElement; close(): void }
 const owned = new WeakMap<Document, Map<HTMLElement, Layer>>()
 

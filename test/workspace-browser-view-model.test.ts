@@ -455,3 +455,21 @@ test('workspace keyboard and copy feedback is translated', () => {
     assert.notEqual(messages.en[key], messages.zh[key])
   }
 })
+
+test('flat recency precedes pagination and a selected nested session reveals its ancestors', () => {
+  const local = catalog(Array.from({ length: 120 }, (_, index) => String(index)))
+  const remote = catalog()
+  remote.sessions[0].updatedAt = 99
+  remote.workspaces.unshift({ id: 'root', title: 'Root', path: '/', sessionIds: [] })
+  const sources = [source('remote', { catalog: remote }), source('local', { catalog: local })]
+  const vm = new WorkspaceBrowserViewModel(model({ sources }))
+  vm.setView({ groupBy: 'workspace-tree' })
+  vm.toggleWorkspace(workspaceRowKey('remote', 'workspace', 'root'))
+  assert.equal(vm.getSnapshot().rows[0].workspaces.length, 1)
+  vm.update(model({ sources, selected: { sourceId: 'remote', sessionId: 'chat' } }))
+  assert.equal(vm.getSnapshot().rows[0].workspaces.length, 2)
+  vm.update(model({ sources: [...sources].reverse() }))
+  vm.setView({ groupBy: 'flat' })
+  assert.equal(vm.getSnapshot().flat?.[0].source.id, 'remote')
+  assert.equal(vm.getSnapshot().hiddenCount, 21)
+})

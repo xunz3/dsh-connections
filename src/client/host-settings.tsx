@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { createSnapshotStore } from './snapshot-store.js'
-import { Modal, useModalLayer } from './ui/index.js'
+import { Button, IconCloseOutlineRegular, Modal, useModalLayer } from './ui/index.js'
 import type { ConnectionsApi } from '../shared/types.js'
 import type { WorkspaceApi } from '../shared/workspace-rpc.js'
 import { WorkspaceController, viewClientId, type WorkspaceState } from './workspace-controller.js'
@@ -10,7 +10,7 @@ import { workspaceMessages } from './workspaces.js'
 import { workspaceUrl } from './workspace-surface.js'
 import { settingsShell } from './native-settings.js'
 import { bindSettingsHostParent, type SettingsHostSnapshot } from './settings-host-bridge.js'
-import { installSettingsHostHeader, SettingsHostMenu } from './settings-host-menu.js'
+import { installSettingsHostAction, SettingsHostMenu } from './settings-host-menu.js'
 import { desktopBrowser, DesktopGuest } from './desktop-guest.js'
 import { bindSettingsHostRelay } from './settings-host-relay.js'
 import { localSurface } from './local-surface.js'
@@ -41,13 +41,13 @@ export function installHostSettings(ctx: Context, api: ConnectionsApi & Workspac
   const bridge = desktopBrowser()
   let storage: Storage | undefined
   try { storage = window.sessionStorage } catch { /* Optional per-tab view lease. */ }
-  let headerReady = false
+  let actionReady = false
   const viewOwner = new AbortController()
   ctx.effect(() => () => viewOwner.abort())
   const controller = new WorkspaceController(api, {
     clientId: viewClientId(storage, 'settings', window, viewOwner.signal), catalogs: false,
     prepareUrl: url => {
-      if (!canRoute() || !headerReady || !header.isReady()) throw new Error('sidebar-composition-unavailable')
+      if (!canRoute() || !actionReady || !hostAction.isReady()) throw new Error('sidebar-composition-unavailable')
       return workspaceUrl(url, window.location, bridge !== undefined)
     },
     surface: localSurface(ctx),
@@ -70,13 +70,13 @@ export function installHostSettings(ctx: Context, api: ConnectionsApi & Workspac
     if (id === hosts.getSnapshot().selectedId) return
     const native = settingsShell(ctx)
     if (id === 'local') { controller.close(); native?.actions.openSection('general'); return }
-    if (!native || !canRoute() || !headerReady || !header.isReady()) throw new Error(copy().unavailable)
+    if (!native || !canRoute() || !actionReady || !hostAction.isReady()) throw new Error(copy().unavailable)
     native.actions.close()
     await controller.open(id, { kind: 'settings' })
   }
-  const header = installSettingsHostHeader(ctx, { ...hosts, select: choose, refresh }, ready => {
-    const lost = headerReady && !ready
-    headerReady = ready
+  const hostAction = installSettingsHostAction(ctx, { ...hosts, select: choose, refresh }, ready => {
+    const lost = actionReady && !ready
+    actionReady = ready
     if (lost) controller.close()
   })
 
@@ -146,10 +146,10 @@ export function installHostSettings(ctx: Context, api: ConnectionsApi & Workspac
         onError={() => setFailed(url)} />)}
       {(!presented || error) && <Modal open title={t.settings} onClose={close} headless className="dcs-settings-status" shortcutModal="settings">
         <header><span className="dcs-host-header">{t.settings}<SettingsHostMenu snapshot={choices} locale={language} onSelect={choose} onOpen={refresh} /></span>
-          <button type="button" aria-label={t.close} onClick={close}>×</button></header>
+          <button type="button" aria-label={t.close} onClick={close}><IconCloseOutlineRegular size={14} /></button></header>
         <p role={error ? 'alert' : 'status'}>{error ?? t.opening}</p>
-        <footer>{error && (state.phase === 'error' && ['failed', 'timeout', 'disconnected'].includes(state.error ?? 'failed') || failed === url && url !== undefined) && <button onClick={() => { void controller.reconnect(state.id) }}>{t.retry}</button>}
-          <button onClick={() => { void choose('local') }}>{t.back}</button></footer>
+        <footer>{error && (state.phase === 'error' && ['failed', 'timeout', 'disconnected'].includes(state.error ?? 'failed') || failed === url && url !== undefined) && <Button variant="outline" onClick={() => { void controller.reconnect(state.id) }}>{t.retry}</Button>}
+          <Button variant="outline" onClick={() => { void choose('local') }}>{t.back}</Button></footer>
       </Modal>}
     </div>, document.body)
   }
@@ -183,5 +183,5 @@ const styles = `
 .dcs-settings-status{width:min(420px,calc(100vw - 32px));padding:20px;color:var(--dsw-alias-label-primary)}
 .dcs-settings-status header{display:flex;align-items:center;justify-content:space-between;gap:24px;font-weight:500}.dcs-settings-status .dcs-host-header{width:auto;gap:12px}
 .dcs-settings-status p{margin:24px 0;color:var(--dsw-alias-label-secondary);font-size:14px;line-height:1.6}.dcs-settings-status footer{display:flex;justify-content:flex-end;gap:8px}
-.dcs-settings-status button{border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:transparent;color:inherit;padding:6px 10px;font:inherit;cursor:pointer}.dcs-settings-status header>button{border:0;font-size:20px;padding:2px 4px}.dcs-settings-status button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+.dcs-settings-status header>button{border:0;background:transparent;cursor:pointer;color:var(--dsw-alias-label-secondary);width:28px;height:28px;border-radius:var(--dsw-radius-sm)}.dcs-settings-status header>button:hover{background:var(--dsw-alias-interactive-bg-hover)}.dcs-settings-status button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
 `

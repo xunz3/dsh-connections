@@ -1,8 +1,11 @@
+import { Toast, Input, MarqueeText, useHoverMarquee, AnimatedRows, useRowDragPreview } from './native-controls.js'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEventHandler, type KeyboardEvent, type ReactElement } from 'react'
 import {
-  Button, Menu, Modal, StateDot, Tooltip, UiStyles, type MenuItem,
+  Button, HostDot, Menu, Modal, StateDot, Tooltip, UiStyles, type MenuItem,
 } from './ui/index.js'
 import {
+  IconWorkspaceTreeOutlineRegular, IconFlatListOutlineRegular, IconChevronsUpDownOutlineRegular,
+  IconClockOutlineRegular, IconArchiveOffOutlineRegular, IconQueueOutlineRegular, IconArchiveCheckOutlineRegular,
   relativeTime, IconArchiveOutlineRegular, IconUnarchiveOutlineRegular, IconPinOutlineRegular,
   IconFolderCloseRegular, IconFolderOpenRegular, IconTriangleRightFillRegular,
   IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconProjectAddOutlineRegular,
@@ -33,9 +36,9 @@ function Hint({ label, children }: { label: string; children: ReactElement }) {
 }
 
 interface RowAction extends MenuItem { run(): void }
-/** Owned menu controls top-layer placement, keyboard navigation and focus return. */
-function Actions({ label, items, disabled, tabIndex, connected = true, authority }: {
-  label: string; items: RowAction[]; disabled: boolean; tabIndex: number; connected?: boolean; authority?: string
+/** The native menu handles keyboard navigation and focus. Bind actions to the opening transport. */
+function Actions({ label, items, disabled, tabIndex, connected = true, authority, onOpenChange }: {
+  label: string; items: RowAction[]; disabled: boolean; tabIndex: number; connected?: boolean; authority?: string; onOpenChange?(open: boolean): void
 }) {
   const [opened, setOpened] = useState<{ authority?: string }>()
   const current = useRef({ authority, disabled })
@@ -44,6 +47,11 @@ function Actions({ label, items, disabled, tabIndex, connected = true, authority
   // the Host. A retained native menu callback cannot acquire its new authority.
   const open = opened !== undefined && opened.authority === authority && !disabled
   useEffect(() => { setOpened(undefined) }, [disabled, connected, authority])
+  useEffect(() => {
+    if (!open || !onOpenChange) return
+    onOpenChange(true)
+    return () => onOpenChange(false)
+  }, [open, onOpenChange])
   return <Menu className="dcw-actions" open={open} onClose={() => { if (current.current.authority === authority) setOpened(undefined) }} portal dense align="end"
     items={items} onSelect={id => {
       if (!open || current.current.authority !== authority || current.current.disabled) return
@@ -66,7 +74,7 @@ function Rename({ title, t, busy, disabled, onSave, onCancel, onFocusCapture }: 
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const editor = input.current
-    const row = editor?.closest('li')
+    const row = editor?.closest('.dcw-session, .dcw-project')
     editor?.focus(); editor?.select()
     return () => {
       queueMicrotask(() => {
@@ -81,19 +89,19 @@ function Rename({ title, t, busy, disabled, onSave, onCancel, onFocusCapture }: 
     event.preventDefault()
     if (!busy && !disabled && value.trim()) onSave(value.trim())
   }}>
-    <input ref={input} aria-label={t('rename')} value={value} disabled={busy || disabled} maxLength={200}
+    <Input ref={input} aria-label={t('rename')} value={value} disabled={busy || disabled} maxLength={200}
       onChange={event => setValue(event.target.value)} onKeyDown={event => {
         if (!event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel() }
       }} />
-    <div><button disabled={busy || disabled || !value.trim()}>{t('save')}</button>
-      <button type="button" onClick={onCancel}>{t('cancel')}</button></div>
+    <div><Button type="submit" variant="primary" size="sm" disabled={busy || disabled || !value.trim()}>{t('save')}</Button>
+      <Button size="sm" onClick={onCancel}>{t('cancel')}</Button></div>
   </form>
 }
 
 function HostLabel({ source, t }: { source: WorkspaceSource; t: Translate }) {
   if (source.id === 'local') return null
   return <span className="dcw-host" title={`${source.name} · ${t(source.phase)}`}>
-    <span>{source.name}</span><i className="dcw-dot" data-phase={source.phase} aria-label={t(source.phase)} />
+    <span>{source.name}</span><span role="img" aria-label={t(source.phase)}><HostDot phase={source.phase} /></span>
   </span>
 }
 
@@ -123,6 +131,10 @@ function SessionTime({ at, now, chinese }: { at: number; now: number; chinese: b
     className="dcw-time">{unit === 'now' ? units.now : `${n}${units[unit]}`}</time>
 }
 
+function visibleKeys(state: WorkspaceBrowserSnapshot): WorkspaceFocusRow[] {
+  return state.flat?.map(({ row }) => ({ key: row.key })) ?? workspaceFocusRows(state.rows)
+}
+
 interface RowNavigation {
   active?: string
   capture(key: string): FocusEventHandler<HTMLElement>
@@ -136,7 +148,7 @@ function useRowNavigation(state: WorkspaceBrowserSnapshot, wide: boolean) {
   const previous = useRef<WorkspaceFocusRow[]>([])
   const lastElement = useRef<HTMLElement | null>(null)
   const [focused, setFocused] = useState<string>()
-  const rows = workspaceFocusRows(state.rows)
+  const rows = visibleKeys(state)
   const active = resolveWorkspaceFocus(rows, focused, previous.current, state.selected)
   const focus = (key?: string) => {
     const button = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('.dcw-open[data-focus-key]') ?? [])
@@ -188,6 +200,18 @@ interface RowViewProps {
   navigation: RowNavigation
 }
 
+function SessionList({ rows, state, children, loose = false }: {
+  rows: readonly CatalogSessionRow[]; state: WorkspaceBrowserSnapshot; children: ReactElement[]; loose?: boolean
+}) {
+  return <div className="dcw-movement">
+    <AnimatedRows role="list" className={loose ? 'dcw-sessions dcw-loose' : 'dcw-sessions'}
+      rowKeys={rows.map(row => row.key)} ready={!state.editing && !state.archiving}
+      resetKey={JSON.stringify([state.groupBy, state.filter, state.query, state.hiddenCount])}>
+      {children}
+    </AnimatedRows>
+  </div>
+}
+
 function SessionRow({ row, loose = false, source, state, vm, t, now, chinese, navigation }: RowViewProps & { row: CatalogSessionRow; loose?: boolean }) {
   const { session, key, pinned, archived } = row
   const tabIndex = navigation.active === key ? 0 : -1
@@ -195,8 +219,15 @@ function SessionRow({ row, loose = false, source, state, vm, t, now, chinese, na
   const connected = source.phase === 'connected'
   const title = session.blank ? t('newChat') : session.title || t('untitled')
   const selected = state.selected?.sourceId === source.id && state.selected.sessionId === session.id
+  const [menuOpen, setMenuOpen] = useState(false)
+  const titleRef = useRef<HTMLSpanElement>(null)
+  // Keep hover on the physical opener. Pointer events from a portaled menu bubble through its React row.
+  const marquee = useHoverMarquee(titleRef, { hold: menuOpen })
   const archiveOpen = state.archiving === key
-  const element = useRef<HTMLLIElement>(null)
+  const draggable = !session.blank && !archived && !state.query.trim() && !busy
+  const preview = useRowDragPreview('dcw-drag-preview')
+  const dragType = 'application/x-dsh-connections-session'
+  const element = useRef<HTMLDivElement>(null)
   const previouslyOpen = useRef(false)
   useEffect(() => {
     const closed = previouslyOpen.current && !archiveOpen
@@ -212,7 +243,7 @@ function SessionRow({ row, loose = false, source, state, vm, t, now, chinese, na
     } else void vm.archiveSession(source.id, session.id, true)
   }
   const closeArchive = () => { if (!busy) vm.confirmArchive(undefined) }
-  return <li ref={element} className="dcw-session" onFocusCapture={archiveOpen ? navigation.capture(key) : undefined}>
+  return <div role="listitem" ref={element} data-row-key={key} className="dcw-session" data-source-id={state.flat ? source.id : undefined} onFocusCapture={archiveOpen ? navigation.capture(key) : undefined}>
     {archiveOpen && <Modal open onClose={closeArchive} closeLabel={t('close')} title={t('archiveRunning')}
       description={`${title} · ${source.name || t('title')}`} footer={<>
         <Button variant="outline" disabled={busy} onClick={closeArchive}>{t('cancel')}</Button>
@@ -224,14 +255,33 @@ function SessionRow({ row, loose = false, source, state, vm, t, now, chinese, na
       ? <Rename key={source.id === 'local' ? 'local' : source.info?.transportId ?? 'unavailable'} title={session.title} busy={busy} disabled={!connected} t={t} onFocusCapture={navigation.capture(key)}
         onCancel={() => vm.edit(undefined)} onSave={title => void vm.renameSession(source.id, session.id, title)} />
       : <div className="dcw-row dcw-session-row" data-selected={selected || undefined} data-archived={archived || undefined} onFocusCapture={navigation.capture(key)}>
-        <button className="dcw-open" data-focus-key={key} tabIndex={tabIndex} aria-keyshortcuts="ArrowUp ArrowDown Home End"
+        <button {...marquee} className="dcw-open" draggable={draggable}
+          onDragStart={event => {
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData(dragType, key)
+            preview.start(event)
+          }}
+          onDragEnd={() => preview.clear()}
+          onDragOver={event => {
+            if (!draggable || !event.dataTransfer.types.includes(dragType)) return
+            event.preventDefault()
+            event.currentTarget.dataset.drop = 'true'
+          }}
+          onDragLeave={event => { delete event.currentTarget.dataset.drop }}
+          onDrop={event => {
+            delete event.currentTarget.dataset.drop
+            if (!draggable || !event.dataTransfer.types.includes(dragType)) return
+            event.preventDefault()
+            vm.moveSession(event.dataTransfer.getData(dragType), key)
+          }}
+          data-focus-key={key} tabIndex={tabIndex} aria-keyshortcuts="ArrowUp ArrowDown Home End"
           aria-label={source.id === 'local' ? title : `${title} · ${source.name}`}
-          aria-current={selected ? 'page' : undefined} aria-disabled={archived || busy || undefined} title={title}
+          aria-current={selected ? 'page' : undefined} aria-disabled={archived || busy || undefined}
           onKeyDown={event => navigation.onKeyDown(event, key)} onClick={() => { if (!archived && !busy) void vm.openSession(source.id, session.id) }}>
           <span className="dcw-session-mark">
             {!session.blank && !archived && session.running && <span role="img" aria-label={t('running')}><StateDot state="ongoing" /></span>}
           </span>
-          <span className="dcw-title">{title}</span>
+          <MarqueeText ref={titleRef} className="dcw-title">{title}</MarqueeText>
         </button>
         {loose && <HostLabel source={source} t={t} />}
         <div className="dcw-row-end">
@@ -253,7 +303,7 @@ function SessionRow({ row, loose = false, source, state, vm, t, now, chinese, na
                 {pinned ? <IconPinFillRegular size={14} /> : <IconPinOutlineRegular size={14} />}
               </button></Hint>}
             </>}
-            <Actions label={`${t('actions')}: ${title}`} disabled={busy} connected={connected} authority={source.id === 'local' ? undefined : source.info?.transportId} tabIndex={tabIndex}
+            <Actions label={`${t('actions')}: ${title}`} disabled={busy} onOpenChange={setMenuOpen} connected={connected} authority={source.id === 'local' ? undefined : source.info?.transportId} tabIndex={tabIndex}
             items={[
               ...(archived
                 ? [{ id: 'restore', label: t('restore'), disabled: !connected, run: () => void vm.archiveSession(source.id, session.id, false) }]
@@ -266,7 +316,7 @@ function SessionRow({ row, loose = false, source, state, vm, t, now, chinese, na
             ]} /></div>
         </div>
       </div>}
-  </li>
+  </div>
 }
 
 function WorkspaceRow({ row, source, state, vm, t, now, chinese, navigation }: RowViewProps & { row: CatalogSourcePage['workspaces'][number] }) {
@@ -291,7 +341,7 @@ function WorkspaceRow({ row, source, state, vm, t, now, chinese, navigation }: R
       control?.focus({ preventScroll: true })
     }
   }, [forgetting])
-  return <li ref={element} className="dcw-project">
+  return <li ref={element} className="dcw-project" style={row.depth ? { paddingInlineStart: Math.min(row.depth, 6) * 12 } : undefined}>
     {state.editing === key
       ? <Rename key={source.id === 'local' ? 'local' : source.info?.transportId ?? 'unavailable'} title={workspace.title} busy={busy} disabled={!connected} t={t} onFocusCapture={navigation.capture(key)}
         onCancel={() => vm.edit(undefined)} onSave={title => void vm.renameWorkspace(source.id, workspace.id, title)} />
@@ -319,11 +369,11 @@ function WorkspaceRow({ row, source, state, vm, t, now, chinese, navigation }: R
         </div></div>
       </div>}
     {forgetting && <div className="dcw-confirm" onFocusCapture={navigation.capture(key)}><p>{t('forgetHint')}</p><div>
-      <button tabIndex={tabIndex} disabled={busy || !connected} onClick={() => void vm.forgetWorkspace(source.id, workspace.id)}>{t('remove')}</button>
-      <button tabIndex={tabIndex} onClick={() => vm.confirmForget(undefined)}>{t('cancel')}</button>
+      <Button size="sm" tabIndex={tabIndex} disabled={busy || !connected} onClick={() => void vm.forgetWorkspace(source.id, workspace.id)}>{t('remove')}</Button>
+      <Button size="sm" tabIndex={tabIndex} onClick={() => vm.confirmForget(undefined)}>{t('cancel')}</Button>
     </div></div>}
     <div id={regionId} hidden={!expanded}>
-      <ul className="dcw-sessions">{sessions.map(row => <SessionRow key={row.key} {...{ row, source, state, vm, t, now, chinese, navigation }} />)}</ul>
+      <SessionList state={state} rows={sessions}>{sessions.map(row => <SessionRow key={row.key} {...{ row, source, state, vm, t, now, chinese, navigation }} />)}</SessionList>
       {sessionCount === 0 && <p className="dcw-no-chats">{t('noChats')}</p>}
     </div>
   </li>
@@ -331,7 +381,11 @@ function WorkspaceRow({ row, source, state, vm, t, now, chinese, navigation }: R
 
 /** View binds the headless ViewModel to native presentation primitives. */
 export function WorkspaceBrowser(props: WorkspaceBrowserProps) {
-  const [vm] = useState(() => new WorkspaceBrowserViewModel(props))
+  const [vm] = useState(() => {
+    let storage: Storage | undefined
+    try { storage = window.localStorage } catch { /* Private browsing. */ }
+    return new WorkspaceBrowserViewModel(props, storage)
+  })
   useLayoutEffect(() => { vm.activate(); return () => vm.dispose() }, [vm])
   useLayoutEffect(() => vm.update(props))
   const state = useSyncExternalStore(vm.subscribe, vm.getSnapshot)
@@ -375,25 +429,45 @@ export function WorkspaceBrowser(props: WorkspaceBrowserProps) {
   return <section className="dcw" data-section-scroller={bindScrollerRef ? (state.searchOpen ? 'search' : 'list') : undefined} aria-label={t('title')}>
     <UiStyles /><style>{workspaceBrowserCss}</style>
     <header className="dcw-header">
-      <h2 className={state.searchOpen ? 'dcw-sr-only' : undefined}>{t('title')}</h2>
-      {state.searchOpen && <div id={searchId} className="dcw-search"><input ref={search} type="search" aria-label={t('search')} placeholder={t('search')}
+      <h2 className={state.searchOpen ? 'dcw-sr-only' : undefined}>{t(state.flat ? 'sessions' : 'title')}</h2>
+      {state.searchOpen && <div id={searchId} className="dcw-search"><Input ref={search} type="search" aria-label={t('search')} placeholder={t('search')}
         aria-controls={listId} aria-describedby={searchHintId} value={state.query} maxLength={500} onChange={event => vm.setQuery(event.target.value)}
         onKeyDown={event => {
           if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); vm.setSearchOpen(false); searchToggle.current?.focus({ preventScroll: true }) }
-          if (event.key === 'Enter' && state.rows.some(row => row.workspaces.length || row.looseSessions.length)) {
-            event.preventDefault(); event.stopPropagation(); focus(workspaceFocusRows(state.rows)[0]?.key)
+          if (event.key === 'Enter' && state.totalCount > 0) {
+            event.preventDefault(); event.stopPropagation(); focus(visibleKeys(state)[0]?.key)
           }
         }} /><span id={searchHintId} className="dcw-sr-only">{t('searchHint')}</span></div>}
       <div className="dcw-header-actions">
         <Hint label={t('search')}><button ref={searchToggle} className="dcw-icon" aria-label={t('search')} aria-expanded={state.searchOpen} aria-controls={state.searchOpen ? searchId : undefined}
           onClick={() => vm.setSearchOpen(!state.searchOpen)}>
           {state.searchOpen ? <IconCloseOutlineRegular size={16} /> : <IconSearchOutlineRegular size={16} />}</button></Hint>
-        <Menu open={filterOpen} onClose={() => setFilterOpen(false)} portal dense align="end" selectedId={state.filter}
-          items={(['active', 'pinned', 'archived'] as const).map(id => ({ id, label: t(id) }))}
-          onSelect={id => { vm.setFilter(id as WorkspaceFilter); setFilterOpen(false) }}
-          anchor={<button className="dcw-icon" aria-label={t('filter')} title={t('filter')} aria-haspopup="menu" aria-expanded={filterOpen}
-            data-active={state.filter !== 'active' || undefined} onClick={() => setFilterOpen(!filterOpen)}><IconSlidersTwoOutlineRegular size={16} /></button>} />
+        <Menu open={filterOpen} onClose={() => setFilterOpen(false)} portal dense align="end" listClassName="dcw-view-options" selectedIds={[state.groupBy, state.orderBy, state.filter]}
+          items={[
+            { type: 'label', id: 'group', text: t('groupBy') },
+            { id: 'workspace', label: t('workspace'), icon: <IconFolderCloseRegular /> },
+            { id: 'workspace-tree', label: t('tree'), icon: <IconWorkspaceTreeOutlineRegular /> },
+            { id: 'flat', label: t('flat'), icon: <IconFlatListOutlineRegular /> },
+            { type: 'separator', id: 'order-divider' },
+            { type: 'label', id: 'order', text: t('orderBy') },
+            { id: 'manual', label: t('manual'), icon: <IconChevronsUpDownOutlineRegular /> },
+            { id: 'updated', label: t('updated'), icon: <IconClockOutlineRegular /> },
+            { type: 'separator', id: 'filter-divider' },
+            { type: 'label', id: 'sessions', text: t('filterBy') },
+            { id: 'active', label: t('hideArchived'), icon: <IconArchiveOffOutlineRegular /> },
+            { id: 'all', label: t('all'), icon: <IconQueueOutlineRegular /> },
+            { id: 'archived', label: t('onlyArchived'), icon: <IconArchiveCheckOutlineRegular /> },
+            { id: 'pinned', label: t('pinnedOnly'), icon: <IconPinFillRegular /> },
+          ]}
+          onSelect={id => {
+            if (id === 'workspace' || id === 'workspace-tree' || id === 'flat') vm.setView({ groupBy: id })
+            else if (id === 'updated' || id === 'manual') vm.setView({ orderBy: id })
+            else vm.setFilter(id as WorkspaceFilter)
+            setFilterOpen(false)
+          }}
+          anchor={<Hint label={t('filter')}><button className="dcw-icon" aria-label={t('filter')} aria-haspopup="menu" aria-expanded={filterOpen}
+            data-active={state.filter !== 'active' || undefined} onClick={() => setFilterOpen(!filterOpen)}><IconSlidersTwoOutlineRegular size={16} /></button></Hint>} />
         <Hint label={t('add')}><button className="dcw-icon" aria-label={t('add')} disabled={state.pending.has(WORKSPACE_ADD_KEY)}
           onClick={() => void vm.addWorkspace()}><IconProjectAddOutlineRegular size={16} /></button></Hint>
       </div>
@@ -402,7 +476,9 @@ export function WorkspaceBrowser(props: WorkspaceBrowserProps) {
       <span>{t('failed')}</span>
       <button className="dcw-icon" aria-label={t('dismiss')} onClick={() => vm.dismissError()}><IconCloseOutlineRegular size={16} /></button>
     </div>}
-    {state.copyStatus && <div className={`dcw-copy-status${state.copyStatus === 'copyFailed' ? ' dcw-error' : ''}`} role={state.copyStatus === 'copyFailed' ? 'alert' : 'status'}>
+    {state.copyStatus === 'copied' && <Toast key={state.copyGeneration} text={t('copied')} tone="success"
+      actions={[{ label: t('dismiss'), onClick: () => vm.dismissCopyStatus() }]} onDone={() => vm.dismissCopyStatus()} />}
+    {state.copyStatus === 'copyFailed' && <div className="dcw-error" role="alert">
       <span>{t(state.copyStatus)}</span>
       <button className="dcw-icon" aria-label={t('dismiss')} onClick={() => vm.dismissCopyStatus()}><IconCloseOutlineRegular size={16} /></button>
     </div>}
@@ -411,10 +487,12 @@ export function WorkspaceBrowser(props: WorkspaceBrowserProps) {
       {state.totalCount === 0 && props.sources.length > 0 && props.sources.every(source => source.catalog) &&
         <p className="dcw-empty">{t(state.query.trim() ? 'noMatches' : state.filter === 'active' ? 'empty' : 'noFiltered')}</p>}
       {props.sources.length === 0 && <p className="dcw-empty" role="status">{t('loading')}</p>}
-      {state.rows.map(({ source, workspaces, looseSessions }) => <div key={source.id} className="dcw-source" data-source-id={source.id}>
+      {state.flat && <SessionList loose state={state} rows={state.flat.map(item => item.row)}>{state.flat.map(({ row, source }) =>
+        <SessionRow key={row.key} loose {...{ row, source, state, vm, t, now, chinese, navigation }} />)}</SessionList>}
+      {state.rows.map(({ source, workspaces, looseSessions }) => state.flat && source.phase === 'connected' && source.catalog && !source.catalogError ? null : <div key={source.id} className="dcw-source" data-source-id={source.id}>
         <ul className="dcw-projects">{workspaces.map(row => <WorkspaceRow key={row.key} {...{ row, source, state, vm, t, now, chinese, navigation }} />)}</ul>
-        {looseSessions.length > 0 && <ul className="dcw-sessions dcw-loose">{looseSessions.map(row =>
-          <SessionRow key={row.key} loose {...{ row, source, state, vm, t, now, chinese, navigation }} />)}</ul>}
+        {looseSessions.length > 0 && <SessionList loose state={state} rows={looseSessions}>{looseSessions.map(row =>
+          <SessionRow key={row.key} loose {...{ row, source, state, vm, t, now, chinese, navigation }} />)}</SessionList>}
         {(source.phase !== 'connected' || !source.catalog || source.catalogError) && <div className="dcw-source-state" role="status">
           {workspaces.length === 0 && <IconFolderCloseRegular size={16} />}
           <span title={source.catalogError}>{source.id !== 'local' && <span>{source.name} · </span>}

@@ -1,16 +1,20 @@
 # Harness compatibility
 
+Before changing Harness targets, review the [native UI inventory and interface comparison](native-ui.md).
+
 ## Supported versions
 
 | Component | Admitted Harness versions |
 | --- | --- |
-| Connections 0.1.12 on the local Host | `>=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.5 <0.3.0-0` |
-| Remote content bundle | `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.5` |
-| New managed installation | Starts with `0.2.2-rc.5` |
-| Explicit remote update default | Latest admitted version, `0.2.2-rc.5` |
+| Working tree on the local Host | `>=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.5 <0.3.0-0 || >=0.3.0-rc.4 <0.4.0-0` |
+| Remote content bundle | `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.1-rc.5`, `0.2.2-rc.5`, `0.3.0-rc.4` |
+| New managed installation | Starts with `0.3.0-rc.4` |
+| Explicit remote update default | Latest admitted version, `0.3.0-rc.4` |
+
+Harness 0.3.0-rc.4 requires Node `^24.22.3 || >=26.13.1`. Managed installations check engines during staging before stopping an existing service. The published 0.1.12 package predates support for Harness 0.3.
 
 For a local rc.3 Host use Connections 0.1.7; for rc.2 use 0.1.0. Installing the
-local plugin does not upgrade a running remote Harness. rc.4, 0.2.2-alpha.2 and
+local plugin does not upgrade a running remote Harness. 0.2.1-rc.4, 0.2.2-alpha.2 and
 future versions are not admitted as remote content targets by this release.
 
 ## Version policy and automatic admission
@@ -24,7 +28,7 @@ Service/Slot contracts remain build inputs, with these integration boundaries:
 
 | Boundary | Ownership and checks |
 | --- | --- |
-| Local sidebar | Independently deployed by Harness; no copied factory or CSS. Connections contributes its workspace list and Settings header through slots. Conflicting providers cause those contributions to withdraw. |
+| Local sidebar | Independently deployed by Harness; no copied factory or CSS. Connections withdraws its workspace list on provider conflict. The Host selector shares the public settings.action list with other plugins. |
 | Shortcut routing | Native provider, keybindings and dispatch remain installed. A checked private `registry.commands` adapter wraps content and Settings resolvers; failure closes or refuses remote views and preserves local commands. |
 | Remote Settings | One version-checked ConfigForms constructor adapter projects local interface preferences before native consumers start. Execution forms retain native schemas and write queues. |
 | Remote Account | Independently deployed native provider, components and CSS; public slot delegation adapts sign-in presentation and browser open/copy. |

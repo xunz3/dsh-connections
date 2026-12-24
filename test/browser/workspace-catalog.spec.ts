@@ -53,8 +53,8 @@ test('search and archive filters keep native ownership and restore archived sess
   await expect(page.getByRole('button', { name: 'Local project', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Remote discussion · devbox', exact: true })).toBeVisible()
   await page.getByRole('searchbox').fill('')
-  await page.getByRole('button', { name: 'Filter chats' }).click()
-  await page.getByRole('menuitem', { name: 'Archived', exact: true }).click()
+  await page.getByRole('button', { name: 'View options' }).click()
+  await page.getByRole('menuitem', { name: 'Archived only', exact: true }).click()
   const remote = page.locator('[data-source-id="remote"]')
   await expect(remote.getByRole('button', { name: 'Archived discussion · devbox', exact: true })).toBeDisabled()
   await remote.getByLabel('Actions: Archived discussion', { exact: true }).click()
@@ -157,17 +157,15 @@ test('narrow sidebar fits long Chinese titles in light and dark modes', async ({
   }
 })
 
-test('owned action menu escapes scroll clipping through the browser top layer and returns keyboard focus', async ({ page }) => {
+test('native action menu escapes scroll clipping through its portal and returns keyboard focus', async ({ page }) => {
   await page.goto('/catalog')
   const trigger = page.getByLabel('Actions: Remote discussion', { exact: true })
   await trigger.focus()
   await trigger.press('Enter')
   const menu = page.getByRole('menu')
   await expect(menu).toBeVisible()
-  expect(await menu.evaluate(node => node.matches(':popover-open') && node.closest('.dcw-scroll') !== null)).toBe(true)
-  // Keep DOM/event ownership with the row, but verify the actual rendered and
-  // hit-tested menu escapes even complete ancestor clipping. A portal-location
-  // assertion would test the old implementation rather than this behavior.
+  expect(await menu.evaluate(node => node.parentElement === document.body)).toBe(true)
+  // Also check the rendered menu can receive clicks under full ancestor clipping.
   await page.locator('.dcw-scroll').evaluate(node => { (node as HTMLElement).style.clipPath = 'inset(0 100% 0 0)' })
   const first = page.getByRole('menuitem', { name: 'Rename', exact: true })
   expect(await first.evaluate(node => {
@@ -192,4 +190,54 @@ test('row shortcuts target the owning Host and confirm before stopping work', as
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   expect(await fixture(page)).toEqual([['pinSession', 'remote', 'same', true]])
+})
+
+test('native view options combine independently and flat manual ordering stays local to this browser', async ({ page }) => {
+  await page.goto('/catalog')
+  const options = page.getByRole('button', { name: 'View options' })
+  const choose = async (name: string) => {
+    await options.click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
+  }
+  await options.click()
+  const menu = page.getByRole('menu')
+  for (const label of ['Group by', 'Order by', 'Filter sessions']) await expect(menu.getByText(label)).toBeVisible()
+  await expect(menu.locator('[role=menuitem] > svg')).toHaveCount(3)
+  await menu.getByText('In one list').click()
+  await expect(page.locator('.dcw-project')).toHaveCount(0)
+  await choose('All conversations (show archived)')
+  await expect(page.locator('.dcw-session')).toHaveCount(6)
+  await choose('Hide archived')
+  await choose('Manual')
+  const local = page.getByRole('button', { name: 'Local discussion', exact: true })
+  const remote = page.getByRole('button', { name: 'Remote discussion · devbox', exact: true })
+  await remote.dragTo(local)
+  await expect(page.locator('.dcw-drag-preview')).toHaveCount(0)
+  const titles = page.locator('.dcw-session .dcw-title')
+  await expect(titles).toHaveText(['Plan release', 'Plan release', 'Remote discussion', 'Local discussion'])
+  await page.reload()
+  await expect(titles).toHaveText(['Plan release', 'Plan release', 'Remote discussion', 'Local discussion'])
+  await remote.click()
+  expect(await fixture(page)).toEqual([['openSession', 'remote', 'same']])
+  await choose('Workspace Tree')
+  await expect(page.locator('.dcw-project')).toHaveCount(2)
+})
+
+test('native session marquee reveals only clipped titles and holds while the action menu is open', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/catalog?long')
+  const title = page.locator('.dcw-session .dcw-title').filter({ hasText: '讨论远程' }).first()
+  const row = title.locator('xpath=ancestor::div[contains(@class,"dcw-session-row")]')
+  await title.hover()
+  await expect(title).toHaveAttribute('data-marquee', '')
+  await expect(title.locator('span')).toHaveCSS('animation-name', 'none')
+  await row.locator('.dcw-action-trigger').click()
+  await page.getByRole('menuitem').first().hover()
+  await expect(title).toHaveAttribute('data-marquee', '')
+  await page.keyboard.press('Escape')
+  await page.mouse.move(500, 400)
+  await expect(title).not.toHaveAttribute('data-marquee', '')
+  const short = page.locator('.dcw-session .dcw-title').filter({ hasText: 'Plan release' }).first()
+  await short.hover()
+  await expect(short).not.toHaveAttribute('data-marquee', '')
 })

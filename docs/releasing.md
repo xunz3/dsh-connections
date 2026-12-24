@@ -7,6 +7,8 @@ version history and [development](development.md) for local validation.
 
 ## Normal releases
 
+Review changed UI against the [native UI inventory](native-ui.md). For a Harness upgrade, compare both SDKs and record the outcome before publishing.
+
 1. Increase `version` in `package.json` using an exact semantic version.
 2. Commit the change and push to `main`.
 3. Watch the **Publish to npm** workflow. Node 22/24 checks, Windows/macOS SSH checks, web browser tests and actual installation/browser acceptance

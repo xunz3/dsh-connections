@@ -6,15 +6,22 @@ const expected = {
   '@deepseek-ai/dsh-client-ui-settings-session-log': ['settings.general.item', 'session-log-deepseek'],
 }
 
+const grouped = {
+  ...expected,
+  '@deepseek-ai/dsh-client-ui-permission-presets': ['settings.general.group.display.item', 'permission'],
+  '@deepseek-ai/dsh-client-ui-settings-session-log': ['settings.general.group.data.item', 'session-log-deepseek'],
+}
+
 /** Check the native registrations the remote adapter selects by ID. */
-export function assertNativeSettingsSlots(sources) {
-  for (const [name, [slot, id]] of Object.entries(expected)) {
+export function assertNativeSettingsSlots(sources, version = '0.2.1-rc.5') {
+  const registrations = version === '0.3.0-rc.4' ? grouped : expected
+  for (const [name, [slot, id]] of Object.entries(registrations)) {
     const source = sources[name]
     if (typeof source !== 'string') throw new Error(`Missing native Settings input: ${name}`)
     const tree = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
     const bindings = new Map()
     function constants(node) {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isStringLiteral(node.initializer)) {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isStringLiteralLike(node.initializer)) {
         const values = bindings.get(node.name.text) ?? new Set()
         values.add(node.initializer.text)
         bindings.set(node.name.text, values)
@@ -22,7 +29,7 @@ export function assertNativeSettingsSlots(sources) {
       ts.forEachChild(node, constants)
     }
     constants(tree)
-    const literal = value => ts.isStringLiteral(value) ? value.text
+    const literal = value => ts.isStringLiteralLike(value) ? value.text
       : ts.isIdentifier(value) && bindings.get(value.text)?.size === 1 ? [...bindings.get(value.text)][0] : undefined
     let matches = 0
     function registrations(node) {
@@ -53,18 +60,28 @@ export function workspacePrimitives(source) {
     const name = node.declarationList.declarations[0].name.getText(file)
     if (/^\w+(Artwork|Regular)$/.test(name)) declarations.set(name, node)
   }
-  const names = ['ArchiveOutline', 'UnarchiveOutline', 'PinOutline', 'PinFill', 'FolderClose', 'FolderOpen',
-    'TriangleRightFill', 'SearchOutline', 'SlidersTwoOutline', 'ProjectAddOutline', 'NewChatOutline', 'CloseOutline', 'EllipsisOutline']
+  const names = ['WorkspaceTreeOutline', 'FlatListOutline', 'ChevronsUpDownOutline', 'ClockOutline',
+    'ArchiveOffOutline', 'QueueOutline', 'ArchiveCheckOutline', 'ArchiveOutline', 'UnarchiveOutline', 'PinOutline', 'PinFill', 'FolderClose', 'FolderOpen',
+    'CheckCircleOutline', 'GlobeOutline', 'CheckOutline', 'ChevronRightOutline', 'ChevronLeftOutline', 'CloseFill', 'RefreshOutline', 'TriangleRightFill', 'SearchOutline', 'SlidersTwoOutline', 'ProjectAddOutline', 'NewChatOutline', 'CloseOutline', 'EllipsisOutline']
   const read = name => {
     const node = declarations.get(name)
     if (!node) throw new Error(`Missing native workspace primitive: ${name}`)
     return node.getText(file)
   }
-  return ['import { jsx, jsxs } from "react/jsx-runtime"', 'export ' + read('relativeTime'),
-    ...names.flatMap(name => {
-      const component = read(`Icon${name}Regular`)
-      const artwork = /jsx\((\w+Artwork),/.exec(component)?.[1]
-      if (!artwork) throw new Error(`Unsupported native workspace icon: ${name}`)
-      return [read(artwork), 'export ' + component]
-    })].join('\n')
+  const artwork = new Set()
+  const include = name => {
+    if (artwork.has(name)) return
+    artwork.add(name)
+    const visit = node => {
+      if (ts.isIdentifier(node) && node.text.endsWith('Artwork')) include(node.text)
+      ts.forEachChild(node, visit)
+    }
+    const node = declarations.get(name)
+    if (!node) throw new Error(`Missing native workspace primitive: ${name}`)
+    visit(node)
+  }
+  const icons = names.map(name => `Icon${name}Regular`)
+  icons.forEach(include)
+  return ['import { useId } from "react"', 'import { jsx, jsxs } from "react/jsx-runtime"', 'export ' + read('relativeTime'),
+    ...Array.from(artwork, name => (name.endsWith('Regular') ? 'export ' : '') + read(name))].join('\n')
 }

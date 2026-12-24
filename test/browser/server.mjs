@@ -1,7 +1,8 @@
+import { inlineArtwork } from './inline-artwork.mjs'
 import { build } from 'esbuild'
 import { createServer } from 'node:http'
 // Standalone fixtures render the published native primitives and their CSS.
-const [built, workspaces, catalog] = await Promise.all(['test/browser/fixture.tsx', 'test/browser/workspaces.fixture.tsx', 'test/browser/workspace-catalog.fixture.tsx'].map(entry => build({ entryPoints: [entry], bundle: true, platform: 'browser', format: 'esm', write: false, outdir: '/tmp/dsh-connections-fixture-build', loader: { '.css': 'local-css', '.woff': 'dataurl', '.woff2': 'dataurl', '.ttf': 'dataurl' } })))
+const [built, workspaces, catalog] = await Promise.all(['test/browser/fixture.tsx', 'test/browser/workspaces.fixture.tsx', 'test/browser/workspace-catalog.fixture.tsx'].map(entry => build({ plugins: [inlineArtwork], entryPoints: [entry], bundle: true, jsx: 'automatic', platform: 'browser', format: 'esm', write: false, outdir: '/tmp/dsh-connections-fixture-build', loader: { '.css': 'local-css', '.woff': 'dataurl', '.woff2': 'dataurl', '.ttf': 'dataurl' } })))
 const script = result => result.outputFiles.find(file => file.path.endsWith('.js')).text
 const styles = new Map([
   ['/fixture.css', built], ['/workspaces.fixture.css', workspaces], ['/workspace-catalog.fixture.css', catalog],

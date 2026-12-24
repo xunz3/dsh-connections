@@ -1,10 +1,9 @@
-/** Connections-owned UI compatibility entry. Runtime dependencies: React only.
- * No Harness Client module, private native factory, stylesheet, or layer map is
- * loaded. The native shortcut owner may call ownedModalClose before its resolver.
- */
+/** Native controls share React with the Host. The plugin coordinates page.close and foreground ownership. */
 export { Menu, type MenuEntry, type MenuItem, type MenuProps } from './Menu.js'
 export { Modal, type ModalProps } from './Modal.js'
 export { useModalLayer, ownedModalClose } from './keyboard.js'
-export { Button, StateDot, Tooltip, relativeTime } from './misc.js'
-export * from './icons.js'
+export { Button, StateDot, Tooltip } from '../native-controls.js'
+export { relativeTime } from '@deepseek-ai/dsh-client-ui-primitives'
 export { UiStyles } from './UiStyles.js'
+export { HostDot } from './misc.js'
+export * from './icons.js'

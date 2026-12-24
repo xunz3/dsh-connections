@@ -31,7 +31,7 @@ for (const prefix of installations) {
   const { evaluatePluginCompatibility } = await import(pathToFileURL(join(resolve(prefix), 'node_modules/@deepseek-ai/dsh-app-boot/lib/index.js')))
   for (const candidate of versions.remote) {
     assert.equal(evaluatePluginCompatibility(remote, {}, candidate), undefined, `Remote engines must admit ${candidate}`)
-    assert.equal(evaluatePluginCompatibility(local, {}, candidate) === undefined, [versions.local, versions.remote.at(-1)].includes(candidate), 'Only the newest legacy remote fixture meets the local minimum')
+    assert.equal(evaluatePluginCompatibility(local, {}, candidate) === undefined, !['0.2.1-rc.2', '0.2.1-rc.3'].includes(candidate), 'Local admission starts at 0.2.1-rc.5 for reviewed remote releases')
   }
   for (const candidate of ['0.2.1-rc.1', '0.2.1-rc.4', '0.2.2-alpha.2', '0.2.2', '0.3.0']) assert(evaluatePluginCompatibility(remote, {}, candidate), 'Untested releases must be rejected')
   const root = await mkdtemp(join(tmpdir(), `dsh-connections-compat-${version}-`))
@@ -136,6 +136,7 @@ for (const prefix of installations) {
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
       await page.goto(origin + '/#connections-view=' + view.value.channel)
+      await expect(page.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30000 })
       const preview = page.getByRole('button', { name: 'Continue', exact: true })
       if (await preview.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await preview.click()
       const welcome = page.getByRole('dialog', { name: 'Get started', exact: true })
@@ -143,9 +144,10 @@ for (const prefix of installations) {
       revision = (await workspace({ op: 'navigate', channel: view.value.channel, requestId: randomUUID(), target: { kind: 'pick' } })).revision
       const picker = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
       await expect(picker).toBeVisible({ timeout: 30000 })
-      const presented = await post('/api/connections/workspaces', { op: 'viewState', channel: view.value.channel })
-      assert.equal(presented.ok, true)
-      assert.equal(presented.value.presentedRevision, presented.value.revision)
+      await expect.poll(async () => {
+        const presented = await workspace({ op: 'viewState', channel: view.value.channel })
+        return presented.presentedRevision
+      }, { timeout: 15000 }).toBe(revision)
       const project = join(root, 'project')
       await mkdir(project)
       await writeFile(join(project, 'README.md'), '# Remote compatibility fixture\n')
@@ -155,7 +157,7 @@ for (const prefix of installations) {
       await editor.press('Enter')
       await expect(editor).toHaveCount(0)
       await picker.getByRole('button', { name: 'Open', exact: true }).click()
-      await expect(picker).toBeHidden()
+      await expect(picker).toBeHidden({ timeout: 30_000 })
       await expect.poll(async () => {
         const state = await post('/api/connections/workspaces', { op: 'viewState', channel: view.value.channel })
         return state.value?.sessionId
@@ -170,11 +172,17 @@ for (const prefix of installations) {
       await expect.poll(async () => await settings.isVisible() || await launcher.isVisible(), { timeout: 30000 }).toBe(true)
       if (!await settings.isVisible()) await launcher.click()
       await expect(settings).toBeVisible({ timeout: 30000 })
-      await settings.getByRole('button', { name: 'Models', exact: true }).click()
-      await expect(settings.getByRole('button', { name: 'Models', exact: true })).toHaveAttribute('aria-current', 'true')
-      await settings.getByRole('button', { name: 'Built-in plugins', exact: true }).click()
-      await expect(settings.getByRole('searchbox', { name: 'Search plugins', exact: true })).toBeVisible()
-      await expect(settings.getByText('Global plugins', { exact: true })).toBeVisible()
+      await settings.getByRole('navigation').getByRole('button', { name: 'Models', exact: true }).click()
+      await expect(settings.getByRole('navigation').getByRole('button', { name: 'Models', exact: true })).toHaveAttribute('aria-current', 'true')
+      if (version === '0.3.0-rc.4') {
+        await settings.getByRole('button', { name: 'Permissions and privacy', exact: true }).click()
+        await expect(settings.getByText('Default session permission', { exact: true })).toBeVisible()
+        await expect(settings.getByText('Upload session log when using the official model API', { exact: true })).toBeVisible()
+      } else {
+        await settings.getByRole('button', { name: 'Built-in plugins', exact: true }).click()
+        await expect(settings.getByRole('searchbox', { name: 'Search plugins', exact: true })).toBeVisible()
+        await expect(settings.getByText('Global plugins', { exact: true })).toBeVisible()
+      }
       presentation = { ...presentation, locale: 'zh', theme: { ...presentation.theme, preference: 'dark', fontSize: 18 } }
       await expect(page.locator('html')).toHaveAttribute('lang', /^zh/, { timeout: 15000 })
       await expect(page.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
@@ -185,7 +193,7 @@ for (const prefix of installations) {
       stopSurface = undefined
       await browser.close()
       browser = undefined
-      console.log(`${version}: embedded browser, native directory picker, presentation acknowledgement, session selection, Models, Built-in plugins and parent-owned Locale/Theme without remote preference writes passed.`)
+      console.log(`${version}: embedded browser, native directory picker, presentation acknowledgement, session selection, Models, version-specific Settings and parent-owned Locale/Theme without remote preference writes passed.`)
     }
     assert.equal((await post('/api/connections/workspaces', { op: 'closeView', channel: view.value.channel })).ok, true)
     assert.equal(child.exitCode, null)

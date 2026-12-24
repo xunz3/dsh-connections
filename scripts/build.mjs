@@ -16,7 +16,8 @@ const nativeContentReleases = {
   rc2: { version: '0.2.1-rc.2', settings: 'native-settings-rc2', account: 'native-account-rc2' },
   rc3: { version: '0.2.1-rc.3', settings: 'native-settings-rc3', account: 'native-account-rc3' },
   rc5: { version: '0.2.1-rc.5', settings: '@deepseek-ai/dsh-client-ui-settings', account: '@deepseek-ai/dsh-client-ui-settings-account' },
-  current: { version: '0.2.2-rc.5', settings: 'native-settings-022', account: 'native-account-022' },
+  v022: { version: '0.2.2-rc.5', settings: 'native-settings-022', account: 'native-account-022', separate: true },
+  v030: { version: '0.3.0-rc.4', settings: 'native-settings-030', account: 'native-account-030', separate: true },
 }
 if (JSON.stringify(Object.values(nativeContentReleases).map(release => release.version)) !== JSON.stringify(versions.remote)) {
   throw new Error('Every admitted remote release needs reviewed native contract inputs')
@@ -37,10 +38,16 @@ const nativeInputs = {
   },
 }
 const settingsSources = {}
+const groupedSources = {}
+const groupedProviders = ['native-models-030', 'native-permission-030', 'native-session-log-030']
 for (const id of ['@deepseek-ai/dsh-client-shortcuts',
-  ...Object.values(nativeContentReleases).flatMap(release => [release.settings, release.account]), ...nativeSettingsPackages]) {
+  ...Object.values(nativeContentReleases).flatMap(release => [release.settings, release.account]), ...nativeSettingsPackages, ...groupedProviders]) {
   const metadata = JSON.parse(await readFile(new URL(import.meta.resolve(`${id}/package.json`)), 'utf8'))
   const source = await readFile(new URL(import.meta.resolve(`${id}/client`)), 'utf8')
+  if (groupedProviders.includes(id)) {
+    if (metadata.version !== nativeContentReleases.v030.version) throw new Error(`Unexpected grouped Settings version: ${id}`)
+    groupedSources[metadata.name] = source
+  }
   if (nativeSettingsPackages.includes(id)) {
     if (metadata.version !== versions.local) throw new Error(`Native Settings must match its tested version: ${id}`)
     settingsSources[id] = source
@@ -55,15 +62,36 @@ for (const id of ['@deepseek-ai/dsh-client-shortcuts',
   }
   nativeInputs.packages.push({ name: metadata.name, version: metadata.version, clientIntegrity: integrity(source) })
 }
-assertNativeSettingsSlots(settingsSources)
+assertNativeSettingsSlots(settingsSources, versions.local)
+assertNativeSettingsSlots(groupedSources, nativeContentReleases.v030.version)
 const primitivesId = '@deepseek-ai/dsh-client-ui-primitives'
 const primitivesSource = await readFile(new URL(import.meta.resolve(primitivesId)), 'utf8')
 const primitivesMeta = JSON.parse(await readFile(new URL(import.meta.resolve(primitivesId + '/package.json')), 'utf8'))
 if (primitivesMeta.version !== versions.local) throw new Error('Workspace primitives must match the reviewed build input')
 nativeInputs.packages.push({ name: primitivesId, version: primitivesMeta.version, clientIntegrity: integrity(primitivesSource) })
+// Bundle CSS modules once, with the same names used by the compiled controls.
+// React stays shared with the Host. No Harness Client dependency is loaded at runtime.
+const controlsMeta = JSON.parse(await readFile(new URL(import.meta.resolve('native-controls-030/package.json')), 'utf8'))
+if (controlsMeta.name !== primitivesId || controlsMeta.version !== '0.3.0-rc.4') throw new Error('Review the native controls input')
+const controls = await build({
+  entryPoints: ['src/client/native-controls.js'], bundle: true, platform: 'browser', format: 'esm', jsx: 'automatic',
+  external: ['react', 'react-dom'],
+  // Older Hosts do not mount the theme sprite. Use the same inline artwork as the sidebar.
+  plugins: [{ name: 'inline-artwork', setup(build) {
+    build.onResolve({ filter: /^\.\/icons\/index\.tsx$/ }, () => ({ path: primitivesId, external: true }))
+  } }],
+  outdir: 'dist', loader: { '.css': 'local-css' }, write: false, metafile: true,
+})
+const controlJs = controls.outputFiles.find(file => file.path.endsWith('.js')).text
+const controlCss = controls.outputFiles.find(file => file.path.endsWith('.css')).text
+const controlInputs = Object.keys(controls.metafile.inputs).sort()
+const controlHash = createHash('sha512')
+for (const path of controlInputs) controlHash.update(await readFile(path))
+nativeInputs.packages.push({ name: primitivesId, version: controlsMeta.version, clientIntegrity: 'sha512-' + controlHash.digest('base64') })
 const workspaceUi = {
   name: 'workspace-primitives',
   setup(build) {
+    build.onLoad({ filter: /[/\\]native-controls\.js$/ }, () => ({ contents: controlJs, resolveDir: process.cwd() }))
     build.onResolve({ filter: /^@deepseek-ai\/dsh-client-ui-primitives$/ }, () => ({ path: primitivesId, namespace: 'workspace-ui' }))
     build.onLoad({ filter: /.*/, namespace: 'workspace-ui' }, () => ({ contents: workspacePrimitives(primitivesSource), resolveDir: process.cwd() }))
   },
@@ -86,7 +114,7 @@ const uiLicense = await readFile(new URL('./LICENSE', import.meta.resolve('@deep
 function assertClientRuntimeImports(result) {
   for (const output of Object.values(result.metafile.outputs)) {
     for (const item of output.imports) {
-      if (item.external && item.path.startsWith('@deepseek-ai/dsh-client')) throw new Error(`Harness Client runtime imports are forbidden: ${item.path}`)
+      if (item.external && (item.path.startsWith('@deepseek-ai/dsh-client') || item.path.startsWith('native-controls-030') || item.path === 'clsx')) throw new Error(`Harness Client runtime imports are forbidden: ${item.path}`)
     }
   }
 }
@@ -103,7 +131,7 @@ await writeFile('dist/contracts.json', contractManifest)
 await writeFile('dist/native-ui.LICENSE', uiLicense)
 await build({ entryPoints: ['src/host/index.ts'], outdir: 'dist/host', bundle: true, packages: 'external', platform: 'node', format: 'esm', target: 'node22' })
 // Local native sidebar/layout providers keep independent ownership.
-const client = await build({ entryPoints: ['src/client/index.tsx'], plugins: [workspaceUi], bundle: true, packages: 'external', platform: 'browser', format: 'cjs', target: 'es2022', write: false, metafile: true })
+const client = await build({ entryPoints: ['src/client/index.tsx'], plugins: [workspaceUi], define: { __CONNECTIONS_CONTROL_CSS__: JSON.stringify(controlCss) }, bundle: true, packages: 'external', platform: 'browser', format: 'cjs', target: 'es2022', write: false, metafile: true })
 assertClientRuntimeImports(client)
 await writeFile('dist/client.js', moduleBundle(client.outputFiles[0].text))
 
@@ -116,11 +144,11 @@ const nativeContent = {
       const [scope, release, part, extra] = args.path.split('/')
       if (scope !== '@connections-native' || !Object.hasOwn(nativeContentReleases, release)
         || part !== 'settings' || extra !== undefined) throw new Error('Unsupported native content')
-      return { path: release === 'current' ? 'current' : '@connections-native/shared/settings', namespace: 'native-content' }
+      return { path: nativeContentReleases[release].separate ? release : '@connections-native/shared/settings', namespace: 'native-content' }
     })
     build.onLoad({ filter: /.*/, namespace: 'native-content' }, async args => {
-      if (args.path === 'current') {
-        const source = await readFile(new URL(import.meta.resolve('native-settings-022/client')), 'utf8')
+      if (nativeContentReleases[args.path]?.separate) {
+        const source = await readFile(new URL(import.meta.resolve(`${nativeContentReleases[args.path].settings}/client`)), 'utf8')
         return { contents: composeNativeSettings(source), loader: 'js' }
       }
       const nativeId = '@deepseek-ai/dsh-client-ui-settings'
@@ -128,7 +156,7 @@ const nativeContent = {
       if (metadata.version !== versions.local) throw new Error('Native Settings must match its exact tested version')
       const source = await readFile(new URL(import.meta.resolve(`${nativeId}/client`)), 'utf8')
       for (const reviewed of Object.values(nativeContentReleases)) {
-        if (reviewed === nativeContentReleases.current) continue
+        if (reviewed.separate) continue
         const input = JSON.parse(await readFile(new URL(import.meta.resolve(`${reviewed.settings}/package.json`)), 'utf8'))
         const inputSource = await readFile(new URL(import.meta.resolve(`${reviewed.settings}/client`)), 'utf8')
         if (input.name !== nativeId || input.version !== reviewed.version
@@ -140,7 +168,7 @@ const nativeContent = {
     })
   },
 }
-const remoteClient = await build({ entryPoints: ['src/client/remote.ts'], bundle: true, packages: 'external', platform: 'browser', format: 'cjs', target: 'es2022', write: false, metafile: true, plugins: [nativeContent] })
+const remoteClient = await build({ entryPoints: ['src/client/remote.ts'], bundle: true, packages: 'external', platform: 'browser', format: 'cjs', target: 'es2022', write: false, metafile: true, plugins: [nativeContent, workspaceUi], define: { __CONNECTIONS_CONTROL_CSS__: JSON.stringify(controlCss) } })
 assertClientRuntimeImports(remoteClient)
 const remoteHost = await build({ entryPoints: ['src/host/remote.ts'], bundle: true, packages: 'external', platform: 'node', format: 'esm', target: 'node22', write: false })
 const staging = await mkdtemp(join(tmpdir(), 'dsh-connections-remote-package-'))

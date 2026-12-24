@@ -17,7 +17,7 @@ const nativeRequire = createRequire(import.meta.url)
 const module = { exports: {} as typeof import('../src/client/embedded.js') }
 const compiled = buildSync({ entryPoints: ['src/client/embedded.tsx'], bundle: true, packages: 'external', format: 'cjs', write: false }).outputFiles[0].text
 runInThisContext(`(function(module, exports, require) { ${compiled}\n})`)(module, module.exports,
-  (id: string) => id === '@deepseek-ai/dsh-client-ui-primitives' ? {} : nativeRequire(id))
+  (id: string) => id === '@deepseek-ai/dsh-client-ui-primitives' || id.startsWith('native-controls-030/') ? {} : nativeRequire(id))
 const { EmbeddedViewController, embeddedChannel, embeddedEndpoint } = module.exports
 
 const channel = 'a'.repeat(43)

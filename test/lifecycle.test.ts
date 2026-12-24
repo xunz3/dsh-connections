@@ -18,7 +18,7 @@ test('validates management input before SSH and sanitizes remote failures', asyn
   let called = false
   const options: RemoteHostOptions = { workspacePlugin: false, executor: async () => { called = true; return JSON.stringify({ error: 'install' }) } }
   for (const target of ['-Fother', 'host; command', 'user@host\n']) await assert.rejects(prepareHost({ target }, options), TypeError)
-  for (const version of ['latest', '^0.2.1', '0.3.0', '0.2.1; command']) await assert.rejects(updateHost({ target: 'dev', version }, options), TypeError)
+  for (const version of ['latest', '^0.2.1', '0.4.0', '0.2.1; command']) await assert.rejects(updateHost({ target: 'dev', version }, options), TypeError)
   assert.equal(called, false)
   await assert.rejects(prepareHost({ target: 'dev' }, options), { code: 'install' })
   await assert.rejects(prepareHost({ target: 'dev' }, { workspacePlugin: false, executor: async () => JSON.stringify({ error: token }) }), error => {

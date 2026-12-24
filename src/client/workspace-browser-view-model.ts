@@ -1,5 +1,6 @@
-import { deriveWorkspaceRows, pageWorkspaceRows, workspaceRowKey, type CatalogSourcePage, type WorkspaceFilter, type WorkspaceSelection, type WorkspaceSource } from './workspace-catalog.js'
+import { flatSessions, type CatalogSessionRow, type FlatRow, type ViewOptions, deriveWorkspaceRows, pageWorkspaceRows, workspaceRowKey, type CatalogSourcePage, type WorkspaceFilter, type WorkspaceSelection, type WorkspaceSource } from './workspace-catalog.js'
 
+const VIEW_KEY = '@xunz/dsh-connections/workspace-view'
 export type Action = void | Promise<unknown>
 
 /** The controller remains the owner of catalogs, navigation and native operations. */
@@ -19,17 +20,18 @@ export interface WorkspaceBrowserModel {
   onPinSession(sourceId: string, sessionId: string, pinned: boolean): Action
 }
 
-export interface WorkspaceBrowserSnapshot {
+export interface WorkspaceBrowserSnapshot extends ViewOptions {
+  readonly flat?: FlatRow[]
   readonly selected?: WorkspaceSelection
   readonly query: string
   readonly searchOpen: boolean
-  readonly filter: WorkspaceFilter
   readonly collapsed: ReadonlySet<string>
   readonly editing?: string
   readonly forgetting?: string
   readonly archiving?: string
   readonly pending: ReadonlySet<string>
   readonly error?: unknown
+  readonly copyGeneration: number
   readonly copyStatus?: 'copied' | 'copyFailed'
   readonly rows: CatalogSourcePage[]
   readonly hiddenCount: number
@@ -76,7 +78,7 @@ export type WorkspaceFocusCommand = 'ArrowUp' | 'ArrowDown' | 'Home' | 'End'
  * exactly its rendered order, with source-qualified identity instead of titles. */
 export function workspaceFocusRows(rows: readonly CatalogSourcePage[]): WorkspaceFocusRow[] {
   return rows.flatMap(({ workspaces, looseSessions }) => [
-    ...workspaces.flatMap(row => [{ key: row.key }, ...row.sessions.map(session => ({ key: session.key, parentKey: row.key }))]),
+    ...workspaces.flatMap(row => [{ key: row.key, ...(row.parentKey ? { parentKey: row.parentKey } : {}) }, ...row.sessions.map(session => ({ key: session.key, parentKey: row.key }))]),
     ...looseSessions.map(row => ({ key: row.key })),
   ])
 }
@@ -126,7 +128,8 @@ export class WorkspaceBrowserViewModel {
   private dismissedThroughSequence = 0
   private query = ''
   private searchOpen = false
-  private filter: WorkspaceFilter = 'active'
+  private orders = new Map<string, string[]>()
+  private view: ViewOptions = { groupBy: 'workspace', orderBy: 'updated', filter: 'active' }
   private collapsed = new Set<string>()
   private searchCollapsed = new Set<string>()
   private editing?: string
@@ -140,15 +143,30 @@ export class WorkspaceBrowserViewModel {
   private rowLimit = 100
   private selected?: WorkspaceSelection
   private selectedParent?: string
+  private revealAncestors = false
   private derived?: {
     sources: readonly WorkspaceSource[]
     selected?: WorkspaceSelection
     query: string
-    filter: WorkspaceFilter
+    flat?: FlatRow[]
+    view: ViewOptions
     rows: ReturnType<typeof deriveWorkspaceRows>
   }
 
-  constructor(model: WorkspaceBrowserModel) {
+  constructor(model: WorkspaceBrowserModel, private storage?: Storage) {
+    try {
+      const saved = JSON.parse(storage?.getItem(VIEW_KEY) ?? 'null')
+      if (Array.isArray(saved?.orders)) {
+        for (const pair of saved.orders) {
+          if (Array.isArray(pair) && typeof pair[0] === 'string' && Array.isArray(pair[1])
+            && pair[1].every((key: unknown) => typeof key === 'string')) this.orders.set(pair[0], pair[1])
+        }
+      }
+      if (saved && ['workspace', 'workspace-tree', 'flat'].includes(saved.groupBy)
+        && ['updated', 'manual'].includes(saved.orderBy) && ['active', 'all', 'archived', 'pinned'].includes(saved.filter)) {
+        this.view = { groupBy: saved.groupBy, orderBy: saved.orderBy, filter: saved.filter }
+      }
+    } catch { /* Storage is optional. */ }
     this.model = model
     this.reconcileSelection()
     this.publish()
@@ -205,10 +223,50 @@ export class WorkspaceBrowserViewModel {
     this.publish()
   }
   setFilter(filter: WorkspaceFilter): void {
-    if (this.disposed || this.filter === filter) return
-    this.filter = filter
+    this.setView({ filter })
+  }
+  setView(change: Partial<ViewOptions>): void {
+    if (this.disposed) return
+    if (change.groupBy === 'workspace-tree') this.revealAncestors = true
+    this.view = { ...this.view, ...change }
+    try { this.storage?.setItem(VIEW_KEY, JSON.stringify({ ...this.view, orders: [...this.orders] })) } catch { /* Session-only preferences. */ }
     this.rowLimit = 100
     this.publish()
+  }
+  // Manual positions are presentation preferences. Never move a session between
+  // workspaces or send a foreign ID to a Host's reorder operation.
+  moveSession(from: string, to: string): void {
+    if (this.disposed || this.query.trim() || from === to || !this.derived) return
+    const move = (scope: string, rows: CatalogSessionRow[]) => {
+      const start = rows.findIndex(row => row.key === from)
+      const end = rows.findIndex(row => row.key === to)
+      if (start < 0 || end < 0 || rows[start].pinned !== rows[end].pinned
+        || rows[start].archived || rows[end].archived || rows[start].session.blank || rows[end].session.blank) return false
+      const keys = rows.map(row => row.key)
+      keys.splice(start, 1)
+      keys.splice(end, 0, from)
+      this.orders.set(scope, keys)
+      this.setView({ orderBy: 'manual' })
+      return true
+    }
+    if (this.derived.flat) {
+      move('flat', this.derived.flat.map(item => item.row))
+      return
+    }
+    for (const { source, workspaces, looseSessions } of this.derived.rows) {
+      for (const group of workspaces) if (move(group.key, group.sessions)) return
+      if (move(JSON.stringify([source.id, 'loose']), looseSessions)) return
+    }
+  }
+  private applyOrder<T>(scope: string, items: T[], get: (item: T) => CatalogSessionRow): void {
+    const saved = this.orders.get(scope)
+    if (!saved || this.view.orderBy !== 'manual') return
+    const rank = new Map(saved.map((key, index) => [key, index]))
+    items.sort((left, right) => {
+      const a = get(left), b = get(right)
+      return Number(b.session.blank) - Number(a.session.blank) || Number(b.pinned) - Number(a.pinned)
+        || (rank.get(a.key) ?? saved.length) - (rank.get(b.key) ?? saved.length)
+    })
   }
   toggleWorkspace(key: string): void {
     const target = rowTarget(key)
@@ -265,6 +323,7 @@ export class WorkspaceBrowserViewModel {
     const key = JSON.stringify([sourceId, 'copy', id])
     const existing = this.operations.get(key)
     if (existing) return existing.promise
+    this.copyStatus = undefined
     const generation = ++this.copyGeneration
     let copied = false
     return this.run(key, target, async () => {
@@ -389,26 +448,54 @@ export class WorkspaceBrowserViewModel {
       selection.sessionId ? workspace.sessionIds.includes(selection.sessionId) : workspace.id === selection.workspaceId)
     const parent = workspace && selection ? workspaceRowKey(selection.sourceId, 'workspace', workspace.id) : undefined
     // A selection can arrive before its catalog; open its parent when it resolves.
-    if (parent && parent !== this.selectedParent) { this.collapsed.delete(parent); this.searchCollapsed.delete(parent) }
+    if (parent && parent !== this.selectedParent) {
+      this.revealAncestors = true
+      this.collapsed.delete(parent)
+      this.searchCollapsed.delete(parent)
+    }
     this.selectedParent = parent
   }
   private publish(): void {
     const previous = this.derived
     if (!previous || !sameSources(previous.sources, this.model.sources) || !sameSelection(previous.selected, this.selected)
-      || previous.query !== this.query || previous.filter !== this.filter) {
+      || previous.query !== this.query || previous.view !== this.view) {
+      const rows = deriveWorkspaceRows(this.model.sources, { query: this.query, ...this.view, selected: this.selected })
+      if (this.revealAncestors && this.view.groupBy === 'workspace-tree' && this.selectedParent) {
+        const groups = rows.find(row => row.source.id === this.selected?.sourceId)?.workspaces ?? []
+        const parents = new Map(groups.map(group => [group.key, group.parentKey]))
+        for (let key = parents.get(this.selectedParent); key; key = parents.get(key)) {
+          this.collapsed.delete(key)
+          this.searchCollapsed.delete(key)
+        }
+        this.revealAncestors = !parents.has(this.selectedParent)
+      }
+      const flat = this.view.groupBy === 'flat' ? flatSessions(rows, this.view.orderBy) : undefined
+      if (flat) this.applyOrder('flat', flat, item => item.row)
+      else for (const { source, workspaces, looseSessions } of rows) {
+        for (const group of workspaces) this.applyOrder(group.key, group.sessions, row => row)
+        this.applyOrder(JSON.stringify([source.id, 'loose']), looseSessions, row => row)
+      }
       this.derived = {
-        sources: this.model.sources, selected: this.selected, query: this.query, filter: this.filter,
-        rows: deriveWorkspaceRows(this.model.sources, { query: this.query, filter: this.filter, selected: this.selected }),
+        sources: this.model.sources, selected: this.selected, query: this.query, view: this.view,
+        rows, flat,
       }
     }
     const rows = this.derived!.rows
     const collapsed = new Set(this.query.trim() ? this.searchCollapsed : this.collapsed)
-    const page = pageWorkspaceRows(rows, { limit: this.rowLimit, collapsed, selected: this.selected })
+    const all = this.derived!.flat
+    const flat = all?.slice(0, this.rowLimit)
+    if (all && flat && this.selected?.sessionId) {
+      const current = all.find(item => item.source.id === this.selected?.sourceId && item.row.session.id === this.selected?.sessionId)
+      if (current && !flat.includes(current)) flat.push(current)
+    }
+    const page = all && flat ? {
+      flat, rows: rows.map(({ source }) => ({ source, workspaces: [], looseSessions: [] })), hiddenCount: all.length - flat.length,
+    } : pageWorkspaceRows(rows, { limit: this.rowLimit, collapsed, selected: this.selected })
     this.snapshot = {
-      selected: this.selected, query: this.query, searchOpen: this.searchOpen, filter: this.filter,
-      collapsed, editing: this.editing, forgetting: this.forgetting, archiving: this.archiving, error: this.error, copyStatus: this.copyStatus,
+      selected: this.selected, query: this.query, searchOpen: this.searchOpen, ...this.view,
+      collapsed, editing: this.editing, forgetting: this.forgetting, archiving: this.archiving, error: this.error, copyStatus: this.copyStatus, copyGeneration: this.copyGeneration,
       pending: new Set(this.operations.keys()), ...page,
-      totalCount: rows.reduce((count, source) => count + source.looseSessions.length + source.workspaces.reduce((count, workspace) => count + 1 + workspace.sessions.length, 0), 0),
+      totalCount: all?.length ?? rows.reduce((count, source) => count + source.looseSessions.length + source.workspaces.reduce((count, workspace) => count + 1 + workspace.sessions.length, 0), 0),
     }
     if (!this.disposed) for (const listener of this.listeners) listener()
   }

@@ -1,9 +1,11 @@
+import { inlineArtwork } from './inline-artwork.mjs'
 import { readFile } from 'node:fs/promises'
 import { build } from 'esbuild'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 test.use({ baseURL: 'http://127.0.0.1:43189' })
 const bundles = new Map<string, string>()
+const styles = new Map<string, string>()
 let themeCss = ''
 test.beforeAll(async () => {
   // Read the installed, exact native theme; do not invent fixture token values.
@@ -11,8 +13,9 @@ test.beforeAll(async () => {
   themeCss = [...source.matchAll(/var \w+_css_default = ("(?:\\.|[^"\\])*");/g)].map(match => JSON.parse(match[1])).join('\n')
   expect(themeCss).toContain('--dsw-alias-button-primary-hover:')
   for (const [name, entry] of Object.entries({ controls: 'theme-acceptance.fixture', panel: 'fixture', rows: 'client-ui.fixture' })) {
-    const result = await build({ entryPoints: [`test/browser/${entry}.tsx`], bundle: true, platform: 'browser', format: 'esm', write: false,
+    const result = await build({ plugins: [inlineArtwork], entryPoints: [`test/browser/${entry}.tsx`], bundle: true, jsx: 'automatic', platform: 'browser', format: 'esm', write: false,
       outdir: '/tmp/connections-theme-acceptance', loader: { '.css': 'local-css', '.woff': 'dataurl', '.woff2': 'dataurl', '.ttf': 'dataurl' } })
+    styles.set(name, result.outputFiles.find(file => file.path.endsWith('.css'))?.text ?? '')
     bundles.set(name, result.outputFiles.find(file => file.path.endsWith('.js'))!.text)
   }
 })
@@ -21,7 +24,7 @@ test.beforeEach(async ({ page }) => {
     const url = new URL(route.request().url()), name = url.pathname.split('/')[1] || 'controls'
     if (url.pathname.endsWith('.js')) return route.fulfill({ contentType: 'text/javascript', body: bundles.get(name.replace('.js', ''))! })
     return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-      <style>${themeCss}body{margin:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family)}main{box-sizing:border-box;padding:12px;max-width:760px}input{max-width:100%;box-sizing:border-box}</style>
+      <style>${themeCss}${styles.get(name)}body{margin:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family)}main{box-sizing:border-box;padding:12px;max-width:760px}input{max-width:100%;box-sizing:border-box}</style>
       <body ${url.searchParams.has('dark') ? 'data-ds-dark-theme' : ''} style="zoom:${url.searchParams.has('zoom') ? 2 : 1}"><main id="root"></main><script type="module" src="/${name}.js"></script></body></html>` })
   })
 })
@@ -68,7 +71,7 @@ for (const dark of [false, true]) for (const mode of ['normal', 'zoom', 'forced'
       // Forced-colors may suppress backgrounds; the title/accessible label must
       // still expose state rather than relying on color alone.
       expect(await dot.getAttribute('aria-label')).toMatch(/Connecting|Updating/)
-      if (mode !== 'forced') expect(await dot.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+      await expect(dot.locator('[data-state="ongoing"]')).toBeVisible()
     }
     await page.screenshot({ path: info.outputPath('host-menu.png') })
     await page.goto(`/panel${query}populated`)
@@ -86,3 +89,24 @@ for (const dark of [false, true]) for (const mode of ['normal', 'zoom', 'forced'
     await page.screenshot({ path: info.outputPath('workspace-list.png') })
   })
 }
+
+test('native Host search filters large lists, selects by keyboard and clears on reopen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 540 })
+  await page.goto('/controls?many')
+  const trigger = page.getByRole('button', { name: /^Host:/ })
+  await trigger.click()
+  const search = page.getByRole('searchbox', { name: 'Search hosts' })
+  await expect(search).toBeFocused()
+  await bounded(page, page.locator('[data-menu-popup]'))
+  await search.fill('unknown')
+  await expect(page.getByRole('status')).toHaveText('No matching hosts')
+  await search.fill('SERVER 17')
+  await expect(page.getByRole('menuitem')).toHaveCount(1)
+  await search.press('Enter')
+  await expect(trigger).toHaveAccessibleName('Host: Build server 17')
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(search).toHaveValue('')
+  await search.press('Escape')
+  await expect(trigger).toBeFocused()
+})

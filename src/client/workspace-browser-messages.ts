@@ -1,6 +1,9 @@
 export const messages = {
   en: {
-    title: 'Workspaces', add: 'Add workspace', search: 'Search workspaces and chat titles', filter: 'Filter chats', active: 'Active', pinned: 'Pinned', archived: 'Archived',
+    groupBy: 'Group by', workspace: 'WorkSpace', tree: 'Workspace Tree', flat: 'In one list', sessions: 'Sessions',
+    orderBy: 'Order by', manual: 'Manual', updated: 'Last updated', filterBy: 'Filter sessions',
+    hideArchived: 'Hide archived', all: 'All conversations (show archived)', onlyArchived: 'Archived only', pinnedOnly: 'Pinned only',
+    title: 'Workspaces', add: 'Add workspace', search: 'Search workspaces and chat titles', filter: 'View options', active: 'Active', pinned: 'Pinned', archived: 'Archived',
     empty: 'No workspaces yet', noMatches: 'No matching workspaces or chats', noFiltered: 'No chats in this view', noChats: 'No chats yet', loading: 'Loading workspaces…',
     connected: 'Connected', connecting: 'Connecting…', disconnected: 'Disconnected', error: 'Connection failed', reconnect: 'Reconnect', refresh: 'Refresh', catalogError: 'Workspaces unavailable',
     expand: 'Expand', collapse: 'Collapse', actions: 'Actions', newChat: 'New chat', untitled: 'Untitled chat', rename: 'Rename', forget: 'Remove from Workspaces',
@@ -13,7 +16,10 @@ export const messages = {
     copySessionId: 'Copy session ID', copied: 'Session ID copied.', copyFailed: 'Could not copy the session ID. Check clipboard access and try again.',
   },
   zh: {
-    title: '工作区', add: '添加工作区', search: '搜索工作区和会话标题', filter: '筛选会话', active: '未归档', pinned: '已置顶', archived: '已归档',
+    groupBy: '分组方式', workspace: '按工作区', tree: '按工作区树', flat: '单列表', sessions: '会话',
+    orderBy: '排序方式', manual: '手动排序', updated: '最近更新', filterBy: '筛选会话',
+    hideArchived: '隐藏已归档', all: '全部对话（显示已归档）', onlyArchived: '仅显示已归档', pinnedOnly: '仅显示已置顶',
+    title: '工作区', add: '添加工作区', search: '搜索工作区和会话标题', filter: '视图选项', active: '未归档', pinned: '已置顶', archived: '已归档',
     empty: '暂无工作区', noMatches: '没有匹配的工作区或会话', noFiltered: '此视图下暂无会话', noChats: '暂无会话', loading: '正在加载工作区…',
     connected: '已连接', connecting: '正在连接…', disconnected: '未连接', error: '连接失败', reconnect: '重新连接', refresh: '刷新', catalogError: '工作区暂时不可用',
     expand: '展开', collapse: '折叠', actions: '操作', newChat: '新会话', untitled: '未命名会话', rename: '重命名', forget: '从工作区移除',

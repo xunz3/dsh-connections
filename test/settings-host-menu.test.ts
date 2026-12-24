@@ -21,20 +21,23 @@ const nativeRequire = createRequire(import.meta.url)
 const module = { exports: {} as typeof import('../src/client/settings-host-menu.js') }
 const compiled = buildSync({ entryPoints: ['src/client/settings-host-menu.tsx'], bundle: true, packages: 'external', format: 'cjs', write: false }).outputFiles[0].text
 runInNewContext(compiled, { module, exports: module.exports,
-  require: (id: string) => id === '@deepseek-ai/dsh-client-ui-primitives' ? {} : nativeRequire(id),
+  require: (id: string) => id === '@deepseek-ai/dsh-client-ui-primitives' || id.startsWith('native-controls-030/') ? {} : nativeRequire(id),
 })
-const { installSettingsHostHeader } = module.exports
+const { installSettingsHostAction } = module.exports
 const settled = () => new Promise<void>(resolve => setImmediate(resolve))
 const snapshot = () => createSnapshotStore<SettingsHostSnapshot>({ selectedId: 'local', choices: [{ id: 'local', name: 'This computer', phase: 'connected' }] })
 
 function fixture() {
   const core = new SlotCore(), cleanups: Array<() => void> = [], warnings: string[] = []
   const disposeRoot = core.register({ name: 'root', children: {
+    'settings.action': { kind: 'list', scope: 'root' },
     'settings.header': { kind: 'single', scope: 'root' }, 'shell.overlay': { kind: 'list', scope: 'root' },
     'sidebar.settings': { kind: 'single', scope: 'root' },
   } }, (() => null) as never)
-  let failAlias = false
+  let failAction = false
   let registrations = 0
+  let unmount = () => {}
+  let mount = () => {}
   const context = {
     locale: { subscribe: () => () => {}, getSnapshot: () => ({ active: 'en' }) },
     logger: { warn(message: string) { warnings.push(message) } },
@@ -42,114 +45,58 @@ function fixture() {
     slots: {
       register(options: { name: string }, component: unknown) {
         registrations++
-        if (failAlias && options.name === 'connections.settings.nativeHeader') throw new Error('Fixture alias failure')
+        if (failAction && options.name === 'settings.action') throw new Error('Fixture action failure')
         return core.register(options as never, component as never)
       },
       entries: core.entries.bind(core), entriesOfSlot: core.entriesOfSlot.bind(core), subscribe: core.subscribe.bind(core),
-      inject: (_name: string, install: () => () => void) => { cleanups.push(install()) },
+      inject: (name: string, install: () => () => void) => {
+        if (name !== 'settings.action') { cleanups.push(install()); return }
+        mount = () => { unmount = install() }
+        mount()
+        cleanups.push(() => unmount())
+      },
     },
   }
   return {
-    core, context, warnings, cleanups,
+    core, context, warnings, cleanups, mount: () => mount(), unmount: () => unmount(),
     get registrations() { return registrations },
-    set failAlias(value: boolean) { failAlias = value },
+    set failAction(value: boolean) { failAction = value },
     dispose() { for (const cleanup of cleanups.reverse()) cleanup(); cleanups.length = 0; disposeRoot() },
   }
 }
 
-test('native Settings title delegation preserves locale, store and injection across replacement', async () => {
-  const f = fixture(), component = () => null, inject = () => ({ title: 'native injected title' })
-  const store = { create: () => ({}) }
-  const original = f.core.register({ name: 'settings.header', locale: 'settings', inject, store } as never, component)
-  const alias = 'connections.settings.nativeHeader'
-  try {
-    const header = installSettingsHostHeader(f.context as never, { ...snapshot(), select() {} })
-    assert.equal(header.isReady(), true)
-    assert.equal(f.core.entriesOfSlot('settings.header')[0].options.priority, -1)
-    const delegated = f.core.entries(alias)[0]
-    assert.equal(delegated.component, component)
-    assert.equal(delegated.locale, 'settings')
-    assert.equal(delegated.inject, inject)
-    assert.equal(delegated.store, store)
-    assert.equal(f.core.declarationEpoch(alias), 1)
-    original()
-    assert.equal(header.isReady(), false, 'readiness must reflect the live ledger before batched subscribers run')
-    await settled()
-    assert.equal(f.core.entries(alias).length, 0)
-    const replacement = () => null
-    f.core.register({ name: 'settings.header', locale: 'settings' } as never, replacement)
-    await settled()
-    assert.equal(header.isReady(), true)
-    assert.equal(f.core.entries(alias)[0].component, replacement)
-    for (const cleanup of f.cleanups.reverse()) cleanup()
-    f.cleanups.length = 0
-    assert.equal(header.isReady(), false)
-    assert.equal(f.core.entriesOfSlot('settings.header')[0].component, replacement)
-    assert.equal(f.core.entries(alias).length, 0)
-  } finally { f.dispose() }
-})
-
-test('a native title with its own children is left rendered, rather than copied into a blank alias', () => {
-  const f = fixture(), native = () => null
+test('the Host action leaves native title, children, other actions and replacement providers intact', async () => {
+  const f = fixture(), native = () => null, foreign = () => null
   f.core.register({ name: 'settings.header', locale: 'settings', children: { 'fixture.title.child': { kind: 'single', scope: 'root' } } } as never, native)
+  f.core.register({ name: 'settings.action', id: 'other' }, foreign)
+  const states: boolean[] = []
   try {
-    const header = installSettingsHostHeader(f.context as never, { ...snapshot(), select() {} })
-    assert.equal(header.isReady(), false)
+    const action = installSettingsHostAction(f.context as never, { ...snapshot(), select() {} }, ready => states.push(ready))
+    assert.equal(action.isReady(), true)
     assert.equal(f.core.entriesOfSlot('settings.header')[0].component, native)
-    assert.equal(f.core.entries('connections.settings.nativeHeader').length, 0)
-    assert.equal(f.core.declarationEpoch('fixture.title.child'), 1)
+    assert.equal(f.core.entriesOfSlot('settings.action').length, 2)
+    const remove = f.core.register({ name: 'settings.header', priority: -2 }, foreign)
+    await settled()
+    assert.equal(f.core.entriesOfSlot('settings.header')[0].component, foreign)
+    assert.equal(action.isReady(), true)
+    remove()
+    f.unmount()
+    assert.equal(action.isReady(), false)
+    assert.deepEqual(states, [false, true, false])
+    assert.equal(f.core.entriesOfSlot('settings.action')[0].component, foreign)
+    assert.equal(f.core.entriesOfSlot('settings.header')[0].component, native)
   } finally { f.dispose() }
 })
 
-test('preexisting and later priority providers retain their Settings header and readiness recovers after they leave', async () => {
-  for (const preexisting of [false, true]) {
-    const f = fixture(), native = () => null, foreign = () => null, readiness: boolean[] = []
-    f.core.register({ name: 'settings.header', locale: 'settings' } as never, native)
-    let removeForeign: (() => void) | undefined
-    if (preexisting) removeForeign = f.core.register({ name: 'settings.header', priority: -1 }, foreign)
-    try {
-      const header = installSettingsHostHeader(f.context as never, { ...snapshot(), select() {} }, ready => readiness.push(ready))
-      if (!preexisting) {
-        assert.equal(header.isReady(), true)
-        removeForeign = f.core.register({ name: 'settings.header', priority: -2 }, foreign)
-        assert.equal(header.isReady(), false, 'a retained menu cannot route during the batched conflict-notification window')
-      }
-      await settled()
-      assert.equal(header.isReady(), false)
-      assert.equal(f.core.entriesOfSlot('settings.header')[0].component, foreign)
-      assert.equal(f.core.entries('settings.header').length, 2, 'only native and third-party providers remain')
-      assert.equal(f.core.entries('connections.settings.nativeHeader').length, 0)
-      const count = readiness.length
-      await settled()
-      assert.equal(readiness.length, count, 'unchanged conflicts do not repeatedly close dependent views')
-      removeForeign!(); await settled()
-      assert.equal(header.isReady(), true)
-      assert.equal(f.core.entries('connections.settings.nativeHeader')[0].component, native)
-      assert.equal(f.warnings.length, 1)
-      assert.deepEqual(readiness, preexisting ? [false, true] : [false, true, false, true])
-    } finally { f.dispose() }
-  }
-})
-
-test('missing or foreign native leaf never grants readiness; alias failure leaves native Settings and does not retry-spin', async () => {
-  const f = fixture(), readiness: boolean[] = [], native = () => null
+test('failed action registration leaves the native dialog intact without retrying', async () => {
+  const f = fixture()
+  f.failAction = true
   try {
-    const header = installSettingsHostHeader(f.context as never, { ...snapshot(), select() {} }, ready => readiness.push(ready))
-    assert.equal(header.isReady(), false)
-    const removeUnknown = f.core.register({ name: 'settings.header', locale: 'third-party' } as never, (() => null) as never)
+    const action = installSettingsHostAction(f.context as never, { ...snapshot(), select() {} })
     await settled()
-    assert.equal(header.isReady(), false)
-    removeUnknown()
-    f.failAlias = true
-    f.core.register({ name: 'settings.header', locale: 'settings' } as never, native)
-    await settled(); await settled()
-    const count = f.registrations
-    assert.equal(header.isReady(), false)
-    assert.deepEqual(readiness, [false])
-    assert.equal(f.core.entriesOfSlot('settings.header')[0].component, native)
-    assert.equal(f.core.specDynamic('connections.settings.nativeHeader'), undefined)
-    await settled()
-    assert.equal(f.registrations, count, 'registration failure is latched for this declaration lifetime')
+    assert.equal(action.isReady(), false)
+    assert.equal(f.registrations, 1)
+    assert.equal(f.warnings.length, 1)
   } finally { f.dispose() }
 })
 
@@ -164,8 +111,8 @@ function loadHostSettings(capture: (source: import('../src/client/settings-host-
     './workspace-controller.js': { WorkspaceController, viewClientId },
     './workspaces.js': { workspaceMessages: { en: {}, zh: {} } }, './workspace-surface.js': { workspaceUrl },
     './native-settings.js': { settingsShell }, './settings-host-bridge.js': {},
-    './settings-host-menu.js': { ...module.exports, installSettingsHostHeader(ctx: unknown, source: import('../src/client/settings-host-menu.js').SettingsHostSource, ready: (ready: boolean) => void) {
-      capture(source); return installSettingsHostHeader(ctx as never, source, ready)
+    './settings-host-menu.js': { ...module.exports, installSettingsHostAction(ctx: unknown, source: import('../src/client/settings-host-menu.js').SettingsHostSource, ready: (ready: boolean) => void) {
+      capture(source); return installSettingsHostAction(ctx as never, source, ready)
     } },
     './desktop-guest.js': { desktopBrowser: () => undefined }, './settings-host-relay.js': {},
     './local-surface.js': { localSurface: () => undefined }, './connection-polling.js': { scheduleVisiblePoll: () => () => {} },
@@ -180,7 +127,7 @@ function loadHostSettings(capture: (source: import('../src/client/settings-host-
   return host.exports.installHostSettings
 }
 
-test('header conflict closes and revokes only the dependent remote Settings view; stale source actions cannot reopen it', async () => {
+test('action unmount closes and revokes only the dependent remote Settings view; stale source actions cannot reopen it', async () => {
   const f = fixture(), nativeTitle = () => null, foreign = () => null
   const remote = 'connection-11111111-1111-4111-a111-111111111111'
   let source!: import('../src/client/settings-host-menu.js').SettingsHostSource
@@ -216,13 +163,16 @@ test('header conflict closes and revokes only the dependent remote Settings view
     assert.equal(nativeClosed, 1)
     const removeForeign = f.core.register({ name: 'settings.header', priority: -2 }, foreign)
     await settled()
+    assert.equal(channels.size, 1, 'changing the title does not tear down the guest')
+    f.unmount()
+    await settled()
     assert.equal(handle.getSnapshot(), undefined)
     assert.equal(channels.size, 0, 'losing the only host-navigation entry releases the remote view lease')
     assert.equal(f.core.entriesOfSlot('settings.header')[0].component, foreign)
     assert.equal(localOpened, 0, 'conflict withdrawal is not an implicit user navigation to local General')
     await assert.rejects(Promise.resolve().then(() => source.select(remote)), /unavailable/)
     assert.equal(nativeClosed, 1, 'a stale remote selector cannot even close the native Settings dialog')
-    removeForeign(); await settled()
+    removeForeign(); f.mount(); await settled()
     await source.select(remote)
     assert.equal(handle.getSnapshot()?.phase, 'ready')
     assert.equal(channels.size, 1)
@@ -241,7 +191,7 @@ test('the Remote Settings Retry button refreshes a restarted managed Host even w
     react: { ...react, useSyncExternalStore: (_subscribe: unknown, get: () => unknown) => get(),
       useRef: (current: unknown) => ({ current }), useState: (initial: unknown) => [initial, () => {}], useEffect() {} },
     'react-dom': { createPortal: (element: unknown) => element },
-    './ui/index.js': { Modal: () => null, useModalLayer() {} },
+    './ui/index.js': { Button: 'button', IconCloseOutlineRegular: 'svg', Modal: () => null, useModalLayer() {} },
     './workspaces.js': { workspaceMessages: { en: { failed: 'Failed' }, zh: { failed: '失败' } } },
   })
   f.core.register({ name: 'settings.header', locale: 'settings' } as never, (() => null) as never)

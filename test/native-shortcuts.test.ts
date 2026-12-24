@@ -100,7 +100,7 @@ async function fixture(resolve: NativeCommandResolver, before?: (ctx: cordis.Con
   function nativeRequire(id: string) {
     if (id === '@deepseek-ai/cordis') return cordis
     if (id === '@deepseek-ai/dsh-client-store') return stores
-    assert.equal(id, '@deepseek-ai/dsh-client-ui-primitives')
+    assert.equal(id.replace(/\/client$/, ''), '@deepseek-ai/dsh-client-ui-primitives')
     return { modalSelector: '[data-shortcut-modal]', observeComposition: () => ({ guards: () => false, dispose() {} }) }
   }
   const adapter = { exports: {} as typeof import('../src/client/native-shortcuts.js') }
@@ -108,7 +108,11 @@ async function fixture(resolve: NativeCommandResolver, before?: (ctx: cordis.Con
   const ctx = new cordis.Context()
   const locale = new Set<() => void>()
   ctx.provide('locale', { subscribe(listener: () => void) { locale.add(listener); return () => { locale.delete(listener) } } } as never)
-  await ctx.plugin(nativeModule.exports.default as typeof import('@deepseek-ai/dsh-client-shortcuts/client').default)
+  // 0.3 reads a SyncedConfigRef from the plugin constructor. Earlier
+  // runtimes read the preload snapshot above.
+  const config = { stopSequenceMs: { get: () => 750 } }
+  type NativeShortcuts = new (context: cordis.Context, options: typeof config) => import('@deepseek-ai/dsh-client-shortcuts/client').default
+  await ctx.plugin(nativeModule.exports.default as NativeShortcuts, config)
   await settled()
   before?.(ctx)
   const readiness: boolean[] = []

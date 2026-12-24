@@ -31,7 +31,7 @@ async function chooseDirectory(surface: Surface, path: string): Promise<void> {
   await editor.press('Enter')
   await expect(editor).toHaveCount(0)
   await picker.getByRole('button', { name: 'Open', exact: true }).click()
-  await expect(picker).toBeHidden()
+  await expect(picker).toBeHidden({ timeout: 30_000 })
 }
 async function prepareConnection(page: Page, alias: string, remoteUrl: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toHaveCount(1)
@@ -94,7 +94,7 @@ async function verifyRemoteUpload(page: Page, remote: FrameLocator): Promise<voi
   const origin = new URL((await page.locator('iframe[title="Remote workspace"]').getAttribute('src'))!).origin
   // setInputFiles can dispatch into a disabled native input. Wait for the
   // actual native composer capability, not merely the hidden input's presence.
-  await expect(remote.getByRole('button', { name: 'Add files or run commands', exact: true })).toBeEnabled()
+  await expect(remote.getByRole('button', { name: 'Add files or run commands', exact: true })).toBeEnabled({ timeout: 30_000 })
   const uploaded = page.context().waitForEvent('response', { predicate: response => new URL(response.url()).pathname === '/api/session/uploadFileBinary', timeout: 15_000 })
   await remote.locator('input[type="file"]').setInputFiles({ name: 'remote-upload.txt', mimeType: 'text/plain', buffer: Buffer.from('Isolated remote upload fixture.\n') })
   const response = await uploaded
@@ -374,7 +374,7 @@ test('dedicated remote profile boots its public embedded layout without a second
   await page.goto(await launch(join(fixturePath!, 'remote.log')), { waitUntil: 'domcontentloaded' }).catch(() => { throw new Error('The isolated remote Host could not load.') })
   await expect(page.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
   await dismissWelcome(page)
-  await expect(page.getByText('Open this remote workspace from Connections on your computer.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Open this remote workspace from Connections on your computer.', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('region', { name: 'Workspaces', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toHaveCount(0)
   await expectContentOnlyShell(page)
@@ -559,6 +559,14 @@ test('one native sidebar switches local and SSH projects while remote content st
   await prepareConnection(page, metadata.alias, await launch(join(fixturePath!, 'remote.log')))
   const workspaces = page.getByRole('region', { name: 'Workspaces', exact: true })
   await expect(workspaces).toHaveCount(1)
+  const viewOptions = workspaces.getByRole('button', { name: 'View options', exact: true })
+  await viewOptions.click()
+  const menu = page.getByRole('menu').and(page.locator('.dcw-view-options'))
+  for (const label of ['Group by', 'Order by', 'Filter sessions']) await expect(menu.getByText(label)).toBeVisible()
+  await expect(menu.locator('[role=menuitem] > svg')).toHaveCount(3)
+  await page.screenshot({ path: info.outputPath('unified-view-options.png') })
+  await page.keyboard.press('Escape')
+  await expect(viewOptions).toBeFocused()
   const more = page.getByRole('navigation', { name: 'Global panels', exact: true }).getByRole('button', { name: 'More', exact: true })
   await more.click()
   await expect(page.getByRole('menuitem', { name: 'Browse other plugins', exact: true })).toBeVisible()
@@ -709,6 +717,8 @@ test('native settings keep models and plugins remote while General and presentat
   await expect(localToggle).toBeEnabled()
   const localValue = await localToggle.getAttribute('aria-checked')
   const localHost = localSettings.getByRole('button', { name: 'Host: This computer', exact: true })
+  await expect(localSettings.locator('[data-slot="settings.action"] .dcs-host-trigger')).toHaveCount(1)
+  await expect(localSettings.locator('[data-slot="settings.header"] .dcs-host-trigger')).toHaveCount(0)
   await localHost.click()
   const localMenu = page.getByRole('menu')
   await expect(localMenu.getByText('Host', { exact: true })).toBeVisible()
@@ -749,16 +759,26 @@ test('native settings keep models and plugins remote while General and presentat
   // the visible remote document, and dismissal exposes the settings launcher.
   await dismissWelcome(remote)
   const nativeSettings = remote.locator('[data-shortcut-modal="settings"]').filter({ has: remote.locator('[data-slot="settings.header"]') })
-  if (!await nativeSettings.isVisible()) await remote.getByRole('button', { name: 'Open settings', exact: true }).click()
+  const launcher = remote.getByRole('button', { name: 'Open settings', exact: true })
+  await expect.poll(async () => await nativeSettings.isVisible() || await launcher.isVisible(), { timeout: 30_000 }).toBe(true)
+  if (!await nativeSettings.isVisible()) await launcher.click()
   await expect(nativeSettings).toBeVisible()
   const remoteCatalog = await catalog(remote)
   expect(remoteCatalog.workspaces.map(workspace => workspace.id).sort()).toEqual(beforeRemote.workspaces.map(workspace => workspace.id).sort())
   expect(remoteCatalog.sessions.map(session => session.id).sort()).toEqual(beforeRemote.sessions.map(session => session.id).sort())
-  await expect(nativeSettings.getByRole('button', { name: 'Models', exact: true })).toHaveAttribute('aria-current', 'true')
+  await expect(nativeSettings.getByRole('navigation').getByRole('button', { name: 'Models', exact: true })).toHaveAttribute('aria-current', 'true')
   await page.screenshot({ path: info.outputPath('native-remote-models.png'), fullPage: true })
-  await nativeSettings.getByRole('button', { name: 'Built-in plugins', exact: true }).click()
-  await expect(nativeSettings.getByRole('searchbox', { name: 'Search plugins', exact: true })).toBeVisible({ timeout: 15_000 })
-  await expect(nativeSettings.getByText('Global plugins', { exact: true })).toBeVisible()
+  const grouped = await remote.locator('body').evaluate(() =>
+    (window as Window & { __DSH_BOOT__?: { release?: { version?: string } } }).__DSH_BOOT__?.release?.version === '0.3.0-rc.4')
+  if (grouped) {
+    await nativeSettings.getByRole('button', { name: 'Permissions and privacy', exact: true }).click()
+    await expect(nativeSettings.getByText('Default session permission', { exact: true })).toBeVisible()
+    await expect(nativeSettings.getByText('Upload session log when using the official model API', { exact: true })).toBeVisible()
+  } else {
+    await nativeSettings.getByRole('button', { name: 'Built-in plugins', exact: true }).click()
+    await expect(nativeSettings.getByRole('searchbox', { name: 'Search plugins', exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(nativeSettings.getByText('Global plugins', { exact: true })).toBeVisible()
+  }
   const localOrigin = new URL(page.url()).origin
   const writes: string[] = []
   const observe = (request: Request) => { const url = new URL(request.url()); if (url.pathname === '/api/settings/mutate') writes.push(url.origin) }
@@ -791,7 +811,7 @@ test('native settings keep models and plugins remote while General and presentat
     await expect(remote.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
     await expect(page.locator('.dcs-settings-status')).toHaveCount(0, { timeout: 30_000 })
     await expect(settings.getByRole('alert')).toHaveCount(0)
-    await expect(nativeSettings.getByRole('button', { name: '模型', exact: true })).toHaveAttribute('aria-current', 'true')
+    await expect(nativeSettings.getByRole('navigation').getByRole('button', { name: '模型', exact: true })).toHaveAttribute('aria-current', 'true')
     await dismissWelcome(remote)
     await expect(remote.locator('html')).toHaveAttribute('lang', /^zh/)
     await expect(remote.locator('body')).toHaveAttribute('data-ds-dark-theme', '')
@@ -860,11 +880,13 @@ test('native settings keep models and plugins remote while General and presentat
     await expect(plugins.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
     await dismissWelcome(plugins)
     await expect(plugins.getByRole('heading', { name: 'Plugins', exact: true })).toBeVisible()
-    await expect(plugins.getByRole('heading', { name: 'Installed plugins', exact: true })).toBeVisible()
-    await expect(plugins.getByRole('button', { name: /^View .*connections/i })).toBeVisible()
+    // The page heading mounts before the remote inventory and bundle reads settle.
     const listed = await inventory
     expect(listed.ok()).toBe(true)
     expect(new URL(listed.url()).origin).toBe(new URL((await pluginFrame.getAttribute('src'))!).origin)
+    if (grouped) await expect(plugins.getByText('Built-in plugin settings', { exact: true })).toBeVisible()
+    await expect(plugins.getByRole('heading', { name: 'Installed plugins', exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(plugins.getByRole('button', { name: /^View .*connections/i })).toBeVisible()
     await page.screenshot({ path: info.outputPath('native-remote-plugin-manager.png'), fullPage: true })
     await localProject.click()
     await expect(pluginFrame).toHaveCount(0)

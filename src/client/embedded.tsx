@@ -1,10 +1,12 @@
+import { Button } from './native-controls.js'
+import { UiStyles } from './ui/UiStyles.js'
 import { createElement, useEffect, useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from './snapshot-store.js'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { DirectoryFlowOwnerProps, UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type { HostObservable, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, PropsRenderFactories, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -14,7 +16,7 @@ import {
 } from '../shared/workspace-protocol.js'
 import { applyEmbeddedLayout } from './embedded-layout.js'
 import { applyEmbeddedSettings, createEmbeddedSettingsHosts, type EmbeddedSettingsAdapter } from './embedded-settings.js'
-import { installSettingsHostHeader } from './settings-host-menu.js'
+import { installSettingsHostAction } from './settings-host-menu.js'
 import { createSettingsHostClient } from './settings-host-bridge.js'
 import { createSettingsHostRelayClient, type SettingsHostEndpoint } from './settings-host-relay.js'
 import { SurfaceLifecycle, surfaceRetryDelay, surfaceTerminal, type SurfacePollingOptions } from './view-surface.js'
@@ -49,6 +51,9 @@ export type EmbeddedEndpoint = (request: EmbeddedRequest, signal: AbortSignal) =
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap { 'connections.embedded': Message }
+  interface SlotFactoryMap {
+    'directory.browser.web': { scope: 'root'; props: DirectoryFlowOwnerProps }
+  }
   interface SlotMap {
     'connections.embedded.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
   }
@@ -398,7 +403,7 @@ export class EmbeddedViewController {
 }
 
 /** Synchronously provides layout so the remaining native UI plugins can activate. */
-export function applyEmbedded(ctx: Context): void {
+export function applyEmbedded(ctx: Context, version?: string): void {
   ctx.effect(() => ctx.locale.register('connections.embedded', { en, zh }))
   const t = ctx.locale.bind('connections.embedded') as Translate
   const layout = applyEmbeddedLayout(ctx, { resizeLabel: t('resize') })
@@ -411,36 +416,46 @@ export function applyEmbedded(ctx: Context): void {
   }
   ctx.slots.register({ name: 'main', key: statusPanel, locale: 'connections.embedded' }, Status)
   layout.selectPanel(statusPanel)
-  ctx.slots.register({ name: 'shell.overlay', id: 'connections.embedded.style' }, () => <style>{embeddedCss}</style>)
+  ctx.slots.register({ name: 'shell.overlay', id: 'connections.embedded.style' }, () => <><UiStyles /><style>{embeddedCss}</style></>)
   if (channel === undefined) return
 
   ctx.inject(['uiWorkspace', 'uiSession', 'sessions', 'workspaces'], ctx => {
     const settings = applyEmbeddedSettings(ctx, layout, {
       onClosed: () => view.settingsClosed(), onLocalGeneral: () => hosts.select('local'),
-      label: t('openSettings'), unavailableLabel: t('settingsUnavailable'),
+      renderReopen: reopen => <Button variant="outline" onClick={reopen}>{t('openSettings')}</Button>,
+      unavailableLabel: t('settingsUnavailable'),
     })
     const endpoint = embeddedEndpoint(document)
     const hosts = createEmbeddedSettingsHosts(settings.state, channel, channel => window.parent === window
       ? createSettingsHostRelayClient(channel, endpoint) : createSettingsHostClient(channel))
     ctx.effect(() => () => hosts.dispose())
-    installSettingsHostHeader(ctx, hosts)
+    installSettingsHostAction(ctx, hosts)
     const view = new EmbeddedViewController(ctx, channel, endpoint, initial, settings)
-    const Overlay = ({ renderSlot }: PropsRenderSlots<PickerSlot>) => {
+    // Since 0.3 the browser provider publishes a Factory independently of
+    // the auto selector, which is disabled on persistent SSH Hosts.
+    const nativeBrowser = version === '0.3.0-rc.4'
+    const Overlay = ({ renderSlot, renderFactorySlot }: PropsRenderSlots<PickerSlot> & PropsRenderFactories) => {
       const state = useSyncExternalStore(view.state.subscribe, view.state.getSnapshot)
       const picker = state.picker
       const owner = picker === undefined ? undefined : view.pickerOwner(picker.generation)
+      useEffect(() => {
+        if (nativeBrowser && picker && owner?.open) view.pickerPresented(picker.generation)
+      }, [nativeBrowser, picker?.generation, owner?.open])
+      const fallback = owner && <div className="dc-embedded-picker-fallback" role="alert">
+        <p>{t('pickerUnavailable')}</p><Button variant="outline" onClick={owner.onCancel}>{t('cancel')}</Button>
+      </div>
       return <>
         {state.message && state.message !== 'waiting' && <div className="dc-embedded-notice" role="status">{t(state.message)}</div>}
-        {owner && renderSlot('connections.embedded.directoryFlow', owner, { fallback: <div className="dc-embedded-picker-fallback" role="alert">
-          <p>{t('pickerUnavailable')}</p><button onClick={owner.onCancel}>{t('cancel')}</button>
-        </div> })}
+        {owner && (nativeBrowser
+          ? renderFactorySlot('directory.browser.web', owner, { fallback })
+          : renderSlot('connections.embedded.directoryFlow', owner, { fallback }))}
       </>
     }
     ctx.slots.register({ name: 'shell.overlay', id: 'connections.embedded.navigation', locale: 'connections.embedded',
       children: { 'connections.embedded.directoryFlow': { kind: 'single', scope: 'root' } },
     }, Overlay)
     // Directory flows are public leaf occupants; preserve their native inject/store/locale seats.
-    ctx.slots.inject('conversation.hero.workspace.directoryFlow', () => {
+    if (!nativeBrowser) ctx.slots.inject('conversation.hero.workspace.directoryFlow', () => {
       let delegated: StoredEntry | undefined
       let remove: (() => void) | undefined
       const sync = () => {
@@ -473,5 +488,5 @@ const embeddedCss = `
 .dc-embedded-status{display:grid;place-items:center;flex:1;min-height:0;padding:32px;text-align:center;color:var(--dsw-alias-label-secondary);font:inherit}
 .dc-embedded-notice{position:absolute;top:12px;left:50%;transform:translateX(-50%);max-width:calc(100% - 40px);border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:8px 12px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font-size:13px}
 .dc-embedded-picker-fallback{position:absolute;inset:0;display:grid;place-content:center;gap:12px;text-align:center;padding:24px;background:var(--dsw-alias-bg-base)}
-.dc-embedded-picker-fallback button{justify-self:center;padding:6px 16px;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;font:inherit;cursor:pointer}
+.dc-embedded-picker-fallback button{justify-self:center}
 `

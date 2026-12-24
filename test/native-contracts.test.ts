@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm'
 
 const require = createRequire(import.meta.url)
 const { assertNativeSettingsSlots, nativeSettingsPackages, workspacePrimitives } = await import(new URL('../scripts/native-contracts.mjs', import.meta.url).href) as {
-  assertNativeSettingsSlots(sources: Record<string, string>): void
+  assertNativeSettingsSlots(sources: Record<string, string>, version?: string): void
   nativeSettingsPackages: string[]
   workspacePrimitives(source: string): string
 }
@@ -26,17 +26,34 @@ test('native Settings contract checks reject missing or renamed upstream rows', 
   assert.throws(() => assertNativeSettingsSlots({ ...sources, [name]: sources[name].replace('"session-log-deepseek"', '"renamed"') }), /Unsupported native Settings slot contract/)
 })
 
-test('bundled workspace icons render with only the React JSX runtime', () => {
+test('bundled workspace icons render with only React and its JSX runtime', () => {
   const source = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives'), 'utf8')
   const { code } = transformSync(workspacePrimitives(source), { format: 'cjs' })
   const module = { exports: {} as Record<string, ComponentType<{ size: number }>> }
   runInNewContext(code, { module, require(id: string) {
-    assert.equal(id, 'react/jsx-runtime')
+    assert.ok(id === 'react' || id === 'react/jsx-runtime')
     return require(id)
   } })
   const icons = Object.entries(module.exports).filter(([name]) => name.startsWith('Icon'))
-  assert.equal(icons.length, 13)
+  assert.equal(icons.length, 27)
   for (const [name, icon] of icons) {
     assert.match(renderToStaticMarkup(createElement(icon, { size: 14 })), /^<svg .*width="14"/, name)
   }
+})
+
+test('grouped Settings accepts static backticks and rejects interpolation, duplicate and legacy rows', () => {
+  const version = '0.3.0-rc.4'
+  const [models, permission, log] = nativeSettingsPackages
+  const candidate = {
+    [models]: 'ctx.slots.register({name:`settings.section`,id:`models`},Models)',
+    [permission]: 'ctx.slots.register({name:`settings.general.group.display.item`,id:`permission`},Row)',
+    [log]: 'const ns=`session-log-deepseek`; ctx.slots.register({name:`settings.general.group.data.item`,id:ns},Row)',
+  }
+  assertNativeSettingsSlots(candidate, version)
+  assert.throws(() => assertNativeSettingsSlots(candidate), /Unsupported native Settings slot/)
+  for (const invalid of [
+    candidate[permission].replace('display', '${group}'),
+    candidate[permission].replace('group.display.', ''),
+    candidate[permission] + ';' + candidate[permission],
+  ]) assert.throws(() => assertNativeSettingsSlots({ ...candidate, [permission]: invalid }, version), /Unsupported native Settings slot/)
 })

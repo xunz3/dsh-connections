@@ -733,7 +733,7 @@ function loadWorkspaces(globals: Record<string, unknown> = {}) {
   const exports = { exports: {} as typeof import('../src/client/workspaces.js') }
   vm.runInNewContext(built.outputFiles[0].text, {
     module: exports, exports: exports.exports,
-    require: (name: string) => name === '@deepseek-ai/dsh-client-ui-primitives' ? {} : require(name),
+    require: (name: string) => (name === '@deepseek-ai/dsh-client-ui-primitives' || name.startsWith('native-controls-030/')) ? {} : require(name),
     console, URL, URLSearchParams, crypto, setTimeout, clearTimeout, queueMicrotask, AbortController, AbortSignal,
     get window() { return globalThis.window },
     document: { hidden: false, addEventListener() {}, removeEventListener() {} },
@@ -749,7 +749,7 @@ function uiGlobals(guestError = false) {
     ...react, useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
     useState: (initial: unknown) => [guestError ? true : typeof initial === 'function' ? initial() : initial, () => {}],
     useRef: (current: unknown) => ({ current }), useEffect() {}, useLayoutEffect() {},
-  } : name === '@deepseek-ai/dsh-client-ui-primitives' ? {} : nativeRequire(name) }
+  } : (name === '@deepseek-ai/dsh-client-ui-primitives' || name.startsWith('native-controls-030/')) ? { Button: 'button' } : nativeRequire(name) }
 }
 
 function uiNodes(node: unknown): Array<{ type: unknown; props: Record<string, unknown> }> {

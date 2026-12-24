@@ -5,9 +5,11 @@ remote content/settings. The items below are remaining work, not implemented
 features. Platform evidence and unresolved acceptance failures are recorded in
 [development](development.md#acceptance-boundaries).
 
+See the [native UI inventory](native-ui.md) for the component-by-component assessment and next migration experiments.
+
 ## Current limits
 
-- **Workspace list:** no native fork action, server-wide history search, drag ordering, third-party row contributions or native hover cards. Search covers received catalogs; status does not infer completion from an idle session.
+- **Workspace list:** no native fork action, server-wide history search, third-party row contributions or native hover cards. Search covers received catalogs; status does not infer completion from an idle session.
 - **Events and control:** approvals, questions and task progress stay in the remote document. There is no local attention feed, subagent aggregation or independent controller identity.
 - **Access:** no phone/public access, device pairing, controller scopes/revocation or computer-input control. Browser use requires the same computer as the local Harness.
 - **Runtime compatibility:** range-based local admission, checked remote versions and remaining Settings/shortcut/layout/authentication adapters. See [compatibility](harness-compatibility.md).

@@ -1,5 +1,7 @@
 # Development
 
+For UI changes and Harness upgrades, run `pnpm audit:native-ui` and use the [native UI review](native-ui.md) to compare package declarations and runtime behavior.
+
 ## Source layout
 
 - `src/host`: credential-backed records, owner RPC, SSH tunnels and remote service maintenance.

@@ -1,5 +1,5 @@
 Native integration uses two real Harness processes and OpenSSH. It requires
-Linux, Node 22.19+ or 24+, `ssh`, `sshd`, `ssh-keygen`, an installed Harness CLI, and a built
+Linux, a Node release supported by both Hosts (`^24.22.3 || >=26.13.1` for 0.3.0-rc.4), `ssh`, `sshd`, `ssh-keygen`, an installed Harness CLI, and a built
 plugin. It does not call a model or modify user profiles.
 
 CI installs the checked release tarball by setting `DSH_QA_PACKAGE` to its absolute

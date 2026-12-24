@@ -123,3 +123,21 @@ test('paging preserves later selected workspaces and loose sessions, and does no
   assert.equal(loose.rows[1].workspaces.length, 0)
   assert.deepEqual(loose.rows[1].looseSessions.map(row => row.session.id), ['loose'])
 })
+
+test('workspace tree uses the nearest directory on the owning Host and collapses descendants', () => {
+  const group = (path: string) => ({ id: path, title: path, path, sessionIds: [] })
+  const local = source('local', { catalog: catalog({ sessions: [], workspaces: ['/a/b/c', '/ab', '/a', '/a/b', 'C:\\dev', 'C:/dev/app'].map(group) }) })
+  const remote = source('remote', { catalog: catalog({ sessions: [], workspaces: [group('/a/b')] }) })
+  const rows = deriveWorkspaceRows([local, remote], { groupBy: 'workspace-tree' })
+  assert.deepEqual(rows[0].workspaces.map(row => row.depth), [0, 0, 1, 2, 0, 1])
+  assert.equal(rows[1].workspaces[0].depth, 0)
+  const page = pageWorkspaceRows(rows, { limit: 100, collapsed: new Set([rows[0].workspaces[1].key]) })
+  assert.deepEqual(page.rows[0].workspaces.map(row => row.workspace.path), ['/ab', '/a', 'C:\\dev', 'C:/dev/app'])
+})
+
+test('all conversations includes archived rows and recency sorting preserves pin priority', () => {
+  const local = source('local', { catalog: catalog({ sessions: ['first', 'second', 'third'].map((id, updatedAt) => session(id, { updatedAt })),
+    pinnedSessionIds: ['first'], archivedSessionIds: ['third'] }) })
+  const [rows] = deriveWorkspaceRows([local], { filter: 'all', orderBy: 'updated' })
+  assert.deepEqual(rows.workspaces[0].sessions.map(row => [row.session.id, row.archived]), [['first', false], ['third', true], ['second', false]])
+})

@@ -1,5 +1,6 @@
+import { Checkbox, Input, Button } from './native-controls.js'
 import { useEffect, useRef, useState } from 'react'
-import { IconRefreshOutlineRegular } from './ui/index.js'
+import { IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConnectionsApi, ConnectionView, SaveConnection } from '../shared/types.js'
 import { parseSave } from '../shared/validation.js'
 import type { Translate } from './messages.js'
@@ -63,14 +64,14 @@ export function AddConnectionDialog({ api, rows, t, onAdded, onClose }: {
   return <ConnectionDialog title={t(draft ? 'addManually' : 'addSsh')} busy={saving} onClose={onClose} t={t}>
     {draft ? <ConnectionForm api={api} draft={draft} saving={saving} t={t} onChange={setDraft} onSave={() => void save([{ ...draft, autoConnect: true }])} onCancel={() => { setDraft(undefined); setErrors({}) }} /> : <>
       <div className="dc-discovery">
-        {(candidates.length > 6 || query.length > 0) && <input className="dc-search" type="search" aria-label={t('searchHosts')} placeholder={t('searchHosts')} value={query} onChange={event => setQuery(event.target.value)} />}
+        {(candidates.length > 6 || query.length > 0) && <Input className="dc-search" type="search" aria-label={t('searchHosts')} placeholder={t('searchHosts')} value={query} onChange={event => setQuery(event.target.value)} />}
         {loading ? <p className="dc-note" role="status">{t('hostsLoading')}</p> : failed ? <p className="dc-error" role="status">{t('hostsFailed')}</p> : !candidates.length ? <div className="dc-picker-empty"><ConnectionsIcon size={28} /><p>{t(hosts.length ? 'allHostsAdded' : 'hostsEmpty')}</p></div> : <ul className="dc-host-choices" aria-label={t('availableHosts')}>
-          {visible.map(host => <li key={host}><label><ConnectionsIcon size={17} /><span>{host}</span><input type="checkbox" disabled={saving} checked={selected.includes(host)} onChange={event => setSelected(values => event.target.checked ? [...values, host] : values.filter(value => value !== host))} /></label>{Object.hasOwn(errors, host) && <p className="dc-error" role="alert">{errors[host]}</p>}</li>)}
+          {visible.map(host => <li key={host}><Checkbox label={host} disabled={saving} checked={selected.includes(host)} onChange={checked => setSelected(values => checked ? [...values, host] : values.filter(value => value !== host))} />{Object.hasOwn(errors, host) && <p className="dc-error" role="alert">{errors[host]}</p>}</li>)}
           {!visible.length && <li className="dc-note">{t('noHostsMatch')}</li>}
         </ul>}
         <p className="dc-note dc-add-hint">{t('quickAddHint')}</p>
       </div>
-      <div className="dc-dialog-footer"><div className="dc-actions"><button type="button" className="dc-icon-button" disabled={loading || saving} onClick={() => void refresh()} aria-label={t('refreshHosts')} title={t('refreshHosts')}><IconRefreshOutlineRegular size={18} /></button><button type="button" className="dc-quiet" disabled={saving} onClick={() => { setDraft({ name: '', target: '', mode: 'managed', autoConnect: true }); setErrors({}) }}>{t('addManually')}</button></div><button className="dc-primary" disabled={loading || failed || saving || !selection.length} onClick={() => void save(selection.map(target => ({ target, name: target.slice(0, 80), mode: 'managed', autoConnect: true })))}>{t(saving ? 'saving' : 'addSelected')}{selection.length > 0 && ` (${selection.length})`}</button></div>
+      <div className="dc-dialog-footer"><div className="dc-actions"><button type="button" className="dc-icon-button" disabled={loading || saving} onClick={() => void refresh()} aria-label={t('refreshHosts')} title={t('refreshHosts')}><IconRefreshOutlineRegular size={18} /></button><Button className="dc-native" variant="ghost" disabled={saving} onClick={() => { setDraft({ name: '', target: '', mode: 'managed', autoConnect: true }); setErrors({}) }}>{t('addManually')}</Button></div><Button className="dc-native" variant="primary" disabled={loading || failed || saving || !selection.length} onClick={() => void save(selection.map(target => ({ target, name: target.slice(0, 80), mode: 'managed', autoConnect: true })))}>{t(saving ? 'saving' : 'addSelected')}{selection.length > 0 && ` (${selection.length})`}</Button></div>
     </>}
     {draft && Object.values(errors).map((error, index) => <p key={index} className="dc-error" role="alert">{error}</p>)}
   </ConnectionDialog>

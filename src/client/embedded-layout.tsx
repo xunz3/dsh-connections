@@ -293,6 +293,5 @@ const embeddedStyles = `
 .dc-embedded-bottom{grid-column:1/-1;min-width:0;min-height:0;overflow:auto}
 .dc-embedded-overlays{position:absolute;inset:0;z-index:50;pointer-events:none}.dc-embedded-overlays>*{pointer-events:auto}
 .dc-embedded-settings-launcher{position:absolute;inset:0;display:grid;place-items:center}
-.dc-embedded-settings-launcher button{padding:8px 16px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:inherit;font:inherit;cursor:pointer}
 .dc-embedded-resize{position:absolute;top:0;bottom:0;width:8px;z-index:10;cursor:col-resize;touch-action:none}.dc-embedded-resize:hover,.dc-embedded-resize:focus-visible{background:var(--dsw-alias-bg-layer-2)}.dc-embedded-resize:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
 `

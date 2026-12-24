@@ -17,11 +17,11 @@ function nativeServices(): WorkspaceEndpointServices {
 }
 const signal = () => new AbortController().signal
 
-test('native admission allows newer local releases within the reviewed 0.2 line', () => {
-  for (const version of ['0.2.1-rc.5', '0.2.1', '0.2.2-rc.5', '0.2.2-rc.6', '0.2.2', '0.2.3-rc.1']) {
+test('native admission allows newer local releases within reviewed minor lines', () => {
+  for (const version of ['0.2.1-rc.5', '0.2.1', '0.2.2-rc.5', '0.2.2-rc.6', '0.2.2', '0.2.3-rc.1', '0.3.0-rc.4', '0.3.0', '0.3.1-rc.1']) {
     assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined, version)
   }
-  for (const version of ['0.2.1-rc.4', '0.2.2-alpha.3', '0.2.2-rc.4', '0.3.0-alpha.1', '0.3.0']) {
+  for (const version of ['0.2.1-rc.4', '0.2.2-alpha.3', '0.2.2-rc.4', '0.3.0-alpha.1', '0.3.0-rc.3', '0.4.0-alpha.1', '0.4.0']) {
     assert.ok(evaluatePluginCompatibility(manifest, {}, version), version)
   }
 })

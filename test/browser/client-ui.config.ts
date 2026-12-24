@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
 // Fulfilled routes only: no listening server, profile, build artifact, or shared
-// fixture port. Native primitives are bundled only in this dev comparison.
+// fixture port. The fixture also includes the older Host primitives for comparison.
 export default defineConfig({
   testDir: '.', testMatch: 'client-ui.spec.ts', fullyParallel: false, workers: 1,
   outputDir: '../../test-results/client-ui-owned',

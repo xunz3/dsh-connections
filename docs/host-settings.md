@@ -1,19 +1,19 @@
 # Settings, models and plugins by Host
 
 Each connection targets an independently configured Harness Host. The
-**Host** button beside the native **Settings** title opens a menu for **This computer**
+**Host** button in the native **Settings** action area opens a menu for **This computer**
 and saved remote connections. The menu marks the selected Host and shows connection
-status; the button's tooltip identifies the current Host. Choosing a remote opens
+status. With more than eight choices, type in the native search field to filter the list by display name. The button identifies the current Host. Choosing a remote opens
 its native **Models** page and the settings sections contributed by its own
 plugins. **General** belongs to the application on this computer: choosing it
 from remote Settings returns to the local native General page. It does not
 change the selected workspace, move a session, or stop work.
-Local and remote use the same native title/menu placement and a single Settings
+Local and remote use the same native action placement and a single Settings
 dialog, without an additional outer settings window or explanatory toolbar.
 Ownership follows the destination Host's native homes/profile, not the saved
 connection name: two connections to the same Host see the same configuration.
 
-If another negative-priority provider owns the Settings header, or its native header has an unsupported child structure, Connections withdraws its wrapper instead of hiding that provider. The dependent remote Settings view closes; native Settings and connection management remain available. SlotCore still rejects a later registration at the exact same priority before plugins can arbitrate it; this is not a general provider-replacement primitive.
+Connections registers a Host selector in the public `settings.action` list in each document. Harness retains its title and Close button. Other actions can coexist. If the action disappears, the dependent remote view closes.
 
 ## Ownership
 
@@ -114,7 +114,7 @@ another Host. Closing Settings closes only that view, not the SSH connection or
 remote Host. API secrets are not included in catalogs, selection preferences or
 connection status.
 
-The embedded title menu receives only connection IDs, display names and status
+The embedded Host menu receives only connection IDs, display names and status
 through a view-scoped browser message channel on the web. The local parent validates
 the current iframe, origin and view lease. Desktop guests exchange the same small
 metadata through the authenticated remote view endpoint, bound to the current

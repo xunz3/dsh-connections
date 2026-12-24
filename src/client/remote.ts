@@ -22,7 +22,7 @@ export async function apply(ctx: Context): Promise<void> {
   const channel = embeddedChannel(window.location.hash)
   if (!channel) {
     ctx.plugin({ name: 'connections-native-settings', ...nativeSettingsContent(bootVersion ?? '', Native => Native) })
-    ctx.inject(['locale', 'theme'], content => { stopWaiting(); applyEmbedded(content) })
+    ctx.inject(['locale', 'theme'], content => { stopWaiting(); applyEmbedded(content, bootVersion) })
     return
   }
   const surface = createViewSurfaceClient(channel, embeddedEndpoint(document))
@@ -40,7 +40,7 @@ export async function apply(ctx: Context): Promise<void> {
   installLocalThemeTokens(ctx, surface)
   ctx.inject(['locale', 'theme'], content => {
     stopWaiting()
-    applyEmbedded(content)
+    applyEmbedded(content, bootVersion)
     // Account state/credentials remain native. Asynchronous system-browser
     // failures get a fixed notice; Copy can retry through the same view bridge.
     const Notice = () => {

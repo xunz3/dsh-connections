@@ -9,7 +9,8 @@ import * as ReactDom from 'react-dom'
 import * as stores from '@deepseek-ai/dsh-client-store'
 import { SlotCore, type StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
 import type { Context } from '@deepseek-ai/cordis'
-import { installAccountLoginSlots } from '../src/client/settings-native/account-slots.js'
+import { renderClientModule } from './render-client.js'
+const { installAccountLoginSlots } = await renderClientModule<typeof import('../src/client/settings-native/account-slots.js')>('src/client/settings-native/account-slots.tsx')
 import { AccountLoginPresenter } from '../src/client/settings-native/account-login.js'
 import { createLoginHost, type LoginAction } from '../src/client/login-host.js'
 const require = createRequire(import.meta.url)

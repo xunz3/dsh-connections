@@ -36,6 +36,35 @@ function fixture(available = true) {
   }
 }
 
+test('first-use onboarding owns the viewport until the user reopens Settings', async () => {
+  const f = fixture()
+  try {
+    const opening = f.controller.open(new AbortController().signal)
+    f.controller.mounted(true)
+    await opening
+    f.publish()
+    assert.equal(f.opens, 0)
+    f.controller.reopen()
+    assert.equal(f.shell.getSnapshot().activeId, 'models')
+  } finally { f.controller.close() }
+})
+
+test('late native onboarding closes the guest dialog without a Host handoff', async () => {
+  const f = fixture()
+  try {
+    const opening = f.controller.open(new AbortController().signal)
+    f.controller.mounted()
+    await opening
+    f.controller.dialogCommitted()
+    await Promise.resolve()
+    f.controller.mounted(true)
+    assert.equal(f.shell.getSnapshot().open, false)
+    assert.equal(f.closed, 0)
+    f.controller.reopen()
+    assert.equal(f.shell.getSnapshot().activeId, 'models')
+  } finally { f.controller.close() }
+})
+
 test('settings presentation waits for the original sidebar commit and its native root store', async () => {
   const f = fixture(false), lifetime = new AbortController()
   let presented = false
@@ -285,16 +314,19 @@ test('General handoff waits for host metadata once and is revoked with its setti
   } finally { hosts.dispose() }
 })
 
-test('remote Permissions and privacy delegates native rows and follows replacement and withdrawal', async () => {
+for (const grouped of [false, true]) test(`remote Permissions and privacy follows ${grouped ? 'grouped' : 'legacy'} native rows`, async () => {
+  const permission = grouped ? 'settings.general.group.display.item' : 'settings.general.item'
+  const upload = grouped ? 'settings.general.group.data.item' : 'settings.general.item'
   const core = new SlotCore()
   const removeRoot = core.register({ name: 'root', children: {
     'settings.section': { kind: 'list', scope: 'root' },
-    'settings.general.item': { kind: 'list', scope: 'root' },
+    [permission]: { kind: 'list', scope: 'root' },
+    [upload]: { kind: 'list', scope: 'root' },
   } } as never, (() => null) as never)
   const component = () => null, inject = () => ({ remoteExecution: true }), store = { create: () => ({}) }
-  const removeOriginal = core.register({ name: 'settings.general.item', id: 'permission', locale: 'settings.permission', inject, store } as never, component)
+  const removeOriginal = core.register({ name: permission, id: 'permission', locale: 'settings.permission', inject, store } as never, component)
   const uploadComponent = () => null, uploadInject = () => ({ remoteUpload: true })
-  const removeUpload = core.register({ name: 'settings.general.item', id: 'session-log-deepseek', locale: 'settings.sessionLog', inject: uploadInject } as never, uploadComponent)
+  const removeUpload = core.register({ name: upload, id: 'session-log-deepseek', locale: 'settings.sessionLog', inject: uploadInject } as never, uploadComponent)
   const cleanups: Array<() => void> = []
   const context = { locale: { getSnapshot: () => ({ active: 'en' }) }, slots: {
     register: core.register.bind(core), entriesOfSlot: core.entriesOfSlot.bind(core), subscribe: core.subscribe.bind(core),
@@ -312,7 +344,7 @@ test('remote Permissions and privacy delegates native rows and follows replaceme
     assert.equal(core.entries('connections.settings.sessionLog')[0].component, uploadComponent)
     assert.equal(core.entries('connections.settings.sessionLog')[0].inject, uploadInject)
     assert.deepEqual(core.entries('settings.section').map(row => row.options.id), ['connections-permissions'])
-    assert.equal(core.entries('settings.general.item').length, 2, 'native General registry remains untouched')
+    assert.equal(core.entries(permission as never).length, grouped ? 1 : 2, 'native General registry remains untouched')
     removeOriginal()
     await settled()
     assert.equal(core.entries(alias).length, 0)
@@ -322,14 +354,14 @@ test('remote Permissions and privacy delegates native rows and follows replaceme
     assert.equal(core.entries('connections.settings.sessionLog').length, 0)
     assert.equal(core.entries('settings.section').length, 0)
     const replacement = () => null
-    const removeReplacement = core.register({ name: 'settings.general.item', id: 'permission', locale: 'settings.permission' } as never, replacement)
+    const removeReplacement = core.register({ name: permission, id: 'permission', locale: 'settings.permission' } as never, replacement)
     await settled()
     assert.equal(core.entries(alias)[0].component, replacement)
     assert.equal(core.entries('settings.section').length, 1)
     for (const cleanup of cleanups.splice(0).reverse()) cleanup()
     assert.equal(core.entries(alias).length, 0)
     assert.equal(core.entries('settings.section').length, 0)
-    assert.equal(core.entries('settings.general.item')[0].component, replacement)
+    assert.equal(core.entries(permission as never)[0].component, replacement)
     removeReplacement()
   } finally { for (const cleanup of cleanups.reverse()) cleanup(); removeRoot() }
 })

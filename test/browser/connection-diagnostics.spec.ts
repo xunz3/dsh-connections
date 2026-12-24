@@ -1,3 +1,4 @@
+import { inlineArtwork } from './inline-artwork.mjs'
 import { test, expect, type Download, type Page } from '@playwright/test'
 import { build } from 'esbuild'
 import { en, zh } from '../../src/client/messages.js'
@@ -12,7 +13,7 @@ const privateMarker = 'diagnostic-private-token-must-never-be-downloaded'
 let script = '', styles = ''
 
 test.beforeAll(async () => {
-  const result = await build({
+  const result = await build({ plugins: [inlineArtwork],
     stdin: { resolveDir: process.cwd(), sourcefile: 'connection-diagnostics-exclusive-fixture.tsx', loader: 'tsx', contents: `
       import { createRoot } from 'react-dom/client'
       import { Panel } from './src/client/Panel.js'

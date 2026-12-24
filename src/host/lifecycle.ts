@@ -43,7 +43,7 @@ const messages = {
   linger: 'Enable persistent user services on the remote host: loginctl enable-linger "$USER". Then reconnect.',
   'linger-check': 'Could not verify persistent user services on the remote host. Check loginctl show-user "$USER" --property=Linger and access to systemd-logind, then retry.',
   ownership: 'The remote Connections directory or service belongs to another installation. Resolve that conflict before connecting.',
-  install: 'The remote Harness installation failed. Check the remote npm registry, disk space, and private install.log, then reconnect.',
+  install: 'The remote Harness installation failed. Harness 0.3.0-rc.4 requires Node ^24.22.3 or >=26.13.1. Check the remote npm registry, disk space, and private install.log, then reconnect.',
   'plugin-activation': 'The remote Connections update could not be activated. Check the remote plugin status and private service.log, then reconnect. The Harness service was not restarted.',
   'plugin-restart': 'The remote Connections update requires a Harness restart. Finish active work, restart the managed service, then reconnect. No restart was performed automatically.',
   startup: 'The remote Harness service did not become ready. Check its private service.log and systemctl --user status dsh-connections.service.',

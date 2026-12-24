@@ -1,3 +1,5 @@
+import { Button, Input } from './native-controls.js'
+import { UiStyles } from './ui/UiStyles.js'
 import { localSurface } from './local-surface.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
@@ -95,13 +97,13 @@ export function HostChooser({ owner, controller, t, renderLocal }: {
   if (!owner.open) return null
   if (local) return renderLocal(owner)
   return <dialog ref={dialog} className="dc-workspace-chooser" aria-label={t('choose')} onCancel={event => { event.preventDefault(); owner.onCancel() }}>
-    <style>{workspaceCss}</style>
+    <UiStyles /><style>{workspaceCss}</style>
     <h2>{t('choose')}</h2><p>{t('hint')}</p>
-    {(rows?.length ?? 0) > 8 && <input className="dc-host-search" type="search" aria-label={t('searchHosts')} placeholder={t('searchHosts')} value={query} onChange={event => setQuery(event.target.value)} />}
-    <button className="dc-host-choice" disabled={owner.busy} onClick={() => setLocal(true)}><strong>{t('computer')}</strong></button>
+    {(rows?.length ?? 0) > 8 && <Input className="dc-host-search" type="search" aria-label={t('searchHosts')} placeholder={t('searchHosts')} value={query} onChange={event => setQuery(event.target.value)} />}
+    <Button variant="outline" className="dc-host-choice" disabled={owner.busy} onClick={() => setLocal(true)}><strong>{t('computer')}</strong></Button>
     {failed ? <p role="alert">{t('failed')}</p> : rows === undefined ? <p role="status">{t('loading')}</p> : rows.length === 0 ? <p>{t('empty')}</p> : rows.filter(row => `${row.name} ${row.target}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(row =>
-      <button key={row.id} className="dc-host-choice" disabled={owner.busy} onClick={() => { owner.onCancel(); void controller.pick(row.id) }}><strong>{row.name}</strong>{row.target !== row.name && <span>{row.target}</span>}</button>)}
-    <div className="dc-workspace-chooser-actions"><button onClick={owner.onCancel}>{t('cancel')}</button></div>
+      <Button variant="outline" key={row.id} className="dc-host-choice" disabled={owner.busy} onClick={() => { owner.onCancel(); void controller.pick(row.id) }}><strong>{row.name}</strong>{row.target !== row.name && <span>{row.target}</span>}</Button>)}
+    <div className="dc-workspace-chooser-actions"><Button variant="outline" onClick={owner.onCancel}>{t('cancel')}</Button></div>
   </dialog>
 }
 
@@ -114,13 +116,13 @@ export function RemoteWorkspace({ controller, t, bridge }: {
   useEffect(() => { setGuestError(false) }, [state?.url])
   if (!state) return null
   return <section className="dc-remote-workspace" aria-label={state.name || t('frame')}>
-    <style>{workspaceCss}</style>
-    {state.phase === 'connecting' ? <div className="dc-remote-status"><p role="status">{t('connecting')} {state.name}</p><button onClick={() => controller.close()}>{t('cancel')}</button></div>
-      : state.phase === 'error' || guestError ? <div className="dc-remote-status"><p role="alert">{t(state.error ?? 'failed')}</p>{(!state.error || ['failed', 'timeout', 'disconnected'].includes(state.error)) && <button onClick={() => { setGuestError(false); void controller.reconnect(state.id) }}>{t('retry')}</button>}{' '}<button onClick={() => controller.close()}>{t('cancel')}</button></div>
+    <UiStyles /><style>{workspaceCss}</style>
+    {state.phase === 'connecting' ? <div className="dc-remote-status"><p role="status">{t('connecting')} {state.name}</p><Button variant="outline" onClick={() => controller.close()}>{t('cancel')}</Button></div>
+      : state.phase === 'error' || guestError ? <div className="dc-remote-status"><p role="alert">{t(state.error ?? 'failed')}</p>{(!state.error || ['failed', 'timeout', 'disconnected'].includes(state.error)) && <Button variant="outline" onClick={() => { setGuestError(false); void controller.reconnect(state.id) }}>{t('retry')}</Button>}{' '}<Button variant="outline" onClick={() => controller.close()}>{t('cancel')}</Button></div>
       : <>
         {bridge ? <DesktopGuest bridge={bridge} id={state.id} url={state.url!} title={t('frame')} failed={failed} />
           : <iframe key={state.url} className="dc-remote-frame" src={state.url} title={t('frame')} referrerPolicy="no-referrer" allow="clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox" onError={failed} />}
-        {!state.presented && <div className="dc-remote-loading"><p role="status">{t('opening')} {state.name}</p><button onClick={() => controller.close()}>{t('cancel')}</button></div>}
+        {!state.presented && <div className="dc-remote-loading"><p role="status">{t('opening')} {state.name}</p><Button variant="outline" onClick={() => controller.close()}>{t('cancel')}</Button></div>}
       </>}
   </section>
 }
@@ -422,9 +424,9 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
 
 const workspaceCss = `
 .dc-workspace-chooser,.dc-remote-workspace{font:inherit;font-size:var(--dsh-content-font-size,14px);line-height:1.5;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}
-.dc-workspace-chooser{max-height:calc(100dvh - 48px);overflow:auto;width:min(420px,calc(100vw - 48px));border:1px solid var(--dsw-alias-border-l1);border-radius:14px;padding:24px;box-sizing:border-box;box-shadow:var(--dsw-elevation-panel)}.dc-workspace-chooser::backdrop{background:color-mix(in srgb,var(--dsw-static-neutral-1000) 32%,transparent)}
-.dc-workspace-chooser h2{font-size:19px;margin:0 0 6px}.dc-workspace-chooser h3{font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary);margin:24px 0 8px}.dc-workspace-chooser p{color:var(--dsw-alias-label-secondary);margin:0 0 18px}
-.dc-workspace-chooser button,.dc-remote-workspace button{font:inherit;color:inherit;background:transparent;border:1px solid var(--dsw-alias-border-l1);border-radius:7px;padding:7px 12px;cursor:pointer}.dc-workspace-chooser button:hover,.dc-remote-workspace button:hover{background:var(--dsw-alias-bg-layer-1)}.dc-workspace-chooser button:focus-visible,.dc-remote-workspace button:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
-.dc-workspace-chooser .dc-host-search{box-sizing:border-box;width:100%;font:inherit;color:inherit;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);padding:8px;border-radius:6px;margin-bottom:8px}.dc-workspace-chooser .dc-host-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;margin:6px 0;padding:12px}.dc-host-choice strong{font-weight:500}.dc-host-choice span{font-size:12px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis}.dc-workspace-chooser-actions{display:flex;justify-content:flex-end;margin-top:22px}
+.dc-workspace-chooser{max-height:calc(100dvh - 48px);overflow:auto;width:min(420px,calc(100vw - 48px));border:0;border-radius:var(--dsw-radius-panel);padding:22px 24px 24px;box-sizing:border-box;box-shadow:var(--dsw-elevation-prominent);background:var(--dsw-alias-bg-layer-2)}.dc-workspace-chooser::backdrop{background:var(--dsw-alias-bg-mask-1)}
+.dc-workspace-chooser h2{font-size:16px;font-weight:500;line-height:24px;margin:0 0 12px}.dc-workspace-chooser h3{font-size:12px;font-weight:500;color:var(--dsw-alias-label-secondary);margin:24px 0 8px}.dc-workspace-chooser p{color:var(--dsw-alias-label-secondary);margin:0 0 18px}
+.dc-workspace-chooser button:focus-visible,.dc-remote-workspace button:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
+.dc-workspace-chooser .dc-host-search{box-sizing:border-box;width:100%;margin-bottom:8px}.dc-workspace-chooser .dc-host-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;margin:6px 0;padding:12px}.dc-host-choice strong{font-weight:500}.dc-host-choice span{font-size:12px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis}.dc-workspace-chooser-actions{display:flex;justify-content:flex-end;margin-top:22px}
 .dc-remote-workspace{position:relative;flex:1;min-width:0;min-height:0;width:100%;height:100%;margin:0;padding:0;border:0;overflow:hidden;display:flex;flex-direction:column}.dc-remote-loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--dsw-alias-bg-base);padding:32px;text-align:center}.dc-remote-loading p{color:var(--dsw-alias-label-secondary)}.dc-remote-status{margin:auto;padding:32px;max-width:520px;text-align:center}.dc-remote-frame,.dc-remote-guest{display:flex;flex:1;min-height:0;width:100%;height:100%;border:0}.dc-remote-guest>.dc-remote-frame{height:100%}
 `
