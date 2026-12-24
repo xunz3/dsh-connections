@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** The native shell's declared root store, shared with its own Settings command. */
 export interface NativeSettingsShell {

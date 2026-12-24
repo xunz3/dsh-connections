@@ -3,6 +3,7 @@ import test from 'node:test'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolRuntime, type ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { ConnectionsOperations, CONNECTION_OPERATION_ERRORS } from '../src/host/operations.js'
 import { ConnectionsRpc, mountRpc } from '../src/host/rpc.js'
@@ -70,7 +71,8 @@ test('RPC and real Tools registry share one business core, native approval and o
   const providers = ctx.plugin(child => {
     child.provide('systemPrompt', { tools: () => () => {} } as never)
     child.provide('approval' as never, { async request(input: { signal: AbortSignal; callId: string; toolName: string }) { asks.push(input); return approved ? 'allowed-once' : 'rejected' } } as never)
-    new ToolRuntime(child)
+    const tools = new ToolRuntime(child)
+    tools.setRoot(new NativeToolRegistry())
     child.on('tools/pre-execute', async () => ({ kind: 'allow' }))
   })
   await Promise.all([registry, providers])
@@ -81,10 +83,17 @@ test('RPC and real Tools registry share one business core, native approval and o
     mountConnectionTools(child, core)
   } })
   await plugin; await nextTurn()
-  const invoke = (arguments_: unknown, withAgent = true) => ctx.tools.execute({ name: CONNECTION_TOOL_NAME, arguments: arguments_, callId: 'tool-call' as never,
-    signal: new AbortController().signal, ...(withAgent ? { agent: { id: 'session-tool' } as never } : {}) })
+  const invoke = async (args: unknown, withAgent = true) => {
+    const batch = await ctx.tools.execute({
+      calls: [{ type: 'tool-call', name: CONNECTION_TOOL_NAME, arguments: JSON.stringify(args), id: 'tool-call' as never }],
+      signal: new AbortController().signal, ...(withAgent ? { agent: { id: 'session-tool' } as never } : {}),
+    })
+    assert.equal(batch.results.length, 1)
+    assert.equal(batch.results[0].callId, 'tool-call')
+    return batch.results[0].result
+  }
   try {
-    assert.equal(ctx.tools.schemas().filter(tool => tool.name === CONNECTION_TOOL_NAME).length, 1)
+    assert.equal(ctx.tools.getAll().filter(tool => tool.name === CONNECTION_TOOL_NAME).length, 1)
     const owner = ctx.extend({ invocation: { peer: { principal: { kind: 'owner' } } } })
     const rpc = owner.get('connections' as never) as unknown as ConnectionsRpc
     const rpcRows = await rpc.list()

@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { createApi, mountRpc } from './rpc.js'
+import { remoteService } from './native-services.js'
 import { ConnectionsIcon } from './ConnectionsIcon.js'
 import { Panel } from './Panel.js'
 import { en, zh, type CopyKey, type Translate } from './messages.js'
@@ -17,13 +18,7 @@ import { remoteSettingsCommand } from './workspace-shortcuts.js'
 import { settingsShell } from './native-settings.js'
 import { ownedModalClose } from './ui/index.js'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' { interface LocaleNamespaceMap { connections: CopyKey } }
-// Optional slot published in Harness 0.2.2. Keep the build usable with the minimum SDK.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
-  interface SlotMap {
-    'settings.section.icon': { kind: 'list'; scope: 'root'; inline: true; owner: { size: number; active: boolean } }
-  }
-}
+declare module '@deepseek-ai/dsh-client-ui-slots/client' { interface LocaleNamespaceMap { connections: CopyKey } }
 export const inject = ['locale']
 export function apply(ctx: Context) {
   if ((globalThis as typeof globalThis & { __DSH_CONNECTIONS_EMBEDDED__?: boolean }).__DSH_CONNECTIONS_EMBEDDED__ === true) {
@@ -96,7 +91,7 @@ function installShell(ctx: Context, routing: {
     scope.effect(() => () => { active = false; settings.set({ failed: true }) })
     const data = scope.plugin({ name: 'connections-data', async apply(data: Context) {
       await mountRpc(data)
-      const connection = data.inject(['remote.connections'], connection => {
+      const connection = data.inject([remoteService('connections')], connection => {
         const api = createApi(connection)
         const canRoute = () => routed && routing.canRoute()
         const navigation = createNavigationTransaction()

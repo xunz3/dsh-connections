@@ -6,7 +6,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from './snapshot-store.js'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { DirectoryFlowOwnerProps, UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type { HostObservable, PropsRenderFactories, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, PropsRenderFactories, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -49,7 +49,7 @@ type EmbeddedRequest = Extract<WorkspaceRequest, { op: 'pollView' | 'reportView'
 type Report = Extract<EmbeddedRequest, { op: 'reportView' }>
 export type EmbeddedEndpoint = (request: EmbeddedRequest, signal: AbortSignal) => Promise<WorkspaceViewState>
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'connections.embedded': Message }
   interface SlotFactoryMap {
     'directory.browser.web': { scope: 'root'; props: DirectoryFlowOwnerProps }
@@ -298,6 +298,16 @@ export class EmbeddedViewController {
         await this.startSession(intent.target.id)
       } else if (intent.target.kind === 'workspace') {
         await this.openWorkspace(intent.target.id, generation)
+      } else if (intent.target.kind === 'editWorkspace') {
+        const id = intent.target.id
+        const workspace = this.ctx.workspaces.list.getSnapshot().items.find(row => row.workspaceId === id)
+        if (!workspace?.defaultEnvironmentId || typeof this.ctx.uiWorkspace.editProject !== 'function') {
+          throw new Error('Native workspace editor is unavailable')
+        }
+        // A new guest starts on the waiting panel. Reveal its current conversation
+        // without opening a workspace, creating a session or replacing a draft.
+        if (this.ctx.layout.panelInfo.getSnapshot().activePanelId === 'connections.embedded.status') this.ctx.layout.selectPanel(null)
+        this.ctx.uiWorkspace.editProject(workspace.workspaceId)
       } else if (intent.target.kind === 'plugins') {
         this.ctx.layout.selectPanel('plugins' as MainPanelId)
         await waitFor(this.ctx.layout.panelInfo, value => value.activePanelId === 'plugins', this.operation.signal)
@@ -433,7 +443,14 @@ export function applyEmbedded(ctx: Context, version?: string): void {
     const view = new EmbeddedViewController(ctx, channel, endpoint, initial, settings)
     // Since 0.3 the browser provider publishes a Factory independently of
     // the auto selector, which is disabled on persistent SSH Hosts.
-    const nativeBrowser = version === '0.3.0-rc.4'
+    const nativeBrowser = version !== undefined && !version.startsWith('0.2.')
+    // The managed profile disables the system picker. Let the native 0.4
+    // editor browse folders on its own Host, below any installed provider.
+    if (nativeBrowser) ctx.slots.inject('workspace.dialogs.directoryFlow', () => {
+      const FolderPicker = ({ renderFactorySlot, open, busy, onPicked, onCancel, onError }: DirectoryFlowOwnerProps & PropsRenderFactories) =>
+        renderFactorySlot('directory.browser.web', { open, busy, onPicked, onCancel, onError })
+      return ctx.slots.register({ name: 'workspace.dialogs.directoryFlow', priority: 1 }, FolderPicker)
+    })
     const Overlay = ({ renderSlot, renderFactorySlot }: PropsRenderSlots<PickerSlot> & PropsRenderFactories) => {
       const state = useSyncExternalStore(view.state.subscribe, view.state.getSnapshot)
       const picker = state.picker

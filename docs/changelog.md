@@ -2,6 +2,17 @@
 
 Selected changes from 0.1.6 onward. Runtime requirements and migration instructions are maintained in [Harness compatibility](harness-compatibility.md).
 
+## 0.1.13
+
+- Target the Harness 0.4.0-alpha.1 preview SDK and accept local 0.3 builds from 0.3.0-rc.4. The remote bundle adds 0.3.0-rc.4, 0.3.0-rc.5 and 0.4.0-alpha.1.
+- New managed installations and explicit updates default to 0.4.0-alpha.1. Reconnecting preserves the installed runtime. Check the [Node requirements](harness-compatibility.md#supported-versions) before upgrading.
+- Use the owning Host’s **Edit workspace** dialog to rename a project and add or remove folders on 0.4. Keep inline rename on older Hosts.
+- Use native menus, search, drag previews, row transitions and scrolling titles in the unified sidebar. View options and manual ordering stay scoped to the selected sources.
+- Retry failed reads directly in Connections, SSH discovery and the computer picker. Keep current rows and selections during recovery.
+- Preserve the selected SSH session when closing a native first-run dialog during startup.
+- Keep managed remote clients independent so installing or repairing the same plugin in another profile cannot trigger a spurious reload through a shared hard link.
+- Adapt to grouped permission and session-log settings, the two-pane Plugins page and Cordis service names. Keep interface preferences local and execution settings on the selected Host.
+
 ## 0.1.12
 
 - Keep the native workspace tree and default shortcuts when no SSH connections are configured. Removing the last connection restores them automatically.

@@ -1,6 +1,20 @@
 import { test, expect } from '@playwright/test'
 import { start, snapshot } from './workspaces-helpers.js'
 
+test('the computer picker can retry a failed read without connecting or blocking local folders', async ({ page }) => {
+  await page.goto('/workspaces?listfail')
+  await page.getByRole('button', { name: 'Add workspace', exact: true }).click()
+  const chooser = page.getByRole('dialog', { name: 'Open a project', exact: true })
+  await expect(chooser.getByRole('alert')).toHaveText('Could not load saved connections.')
+  await expect(chooser.getByRole('button', { name: 'This computer' })).toBeEnabled()
+  await chooser.getByRole('button', { name: 'Retry', exact: true }).press('Enter')
+  await expect(chooser.getByRole('button', { name: /Development/ })).toBeVisible()
+  await expect(chooser.getByRole('alert')).toHaveCount(0)
+  expect((await snapshot(page)).opens).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(chooser).toBeHidden()
+})
+
 test('choosing this computer delegates local adoption while a remote never adopts a local path', async ({ page }) => {
   await page.route('http://127.0.0.1:43188/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>Remote native workspace</p>' }))
   await page.goto('/workspaces')

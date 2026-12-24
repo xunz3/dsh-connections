@@ -11,6 +11,31 @@ import { en as connectionMessages } from '../../src/client/messages.js'
 type Surface = Page | FrameLocator
 const fixturePath = process.env.DSH_UNIFIED_FIXTURE
 const connectionName = 'Unified native SSH'
+const selectionTraces = new WeakMap<Page, unknown[]>()
+
+async function expectNoPageErrors(page: Page) {
+  const errors = await page.pageErrors({ filter: 'all' })
+  expect(errors.map(error => error.message.replace(/([?&]token=)[^&\s"']+/gi, '$1[redacted]'))).toEqual([])
+}
+
+test.afterEach(async ({ page }, info) => {
+  const trace = selectionTraces.get(page)
+  if (trace && info.status !== info.expectedStatus) {
+    const path = info.outputPath('selection-storage-trace.json')
+    await writeFile(path, JSON.stringify(trace, null, 2))
+    await info.attach('selection-storage-trace.json', { path, contentType: 'application/json' })
+  }
+  // Surface native renderer errors even if the first visible symptom was a locator timeout.
+  if (!page.isClosed()) await expectNoPageErrors(page)
+})
+
+async function harnessVersion(surface: Surface): Promise<string> {
+  return surface.locator('body').evaluate(() => {
+    const version = (window as Window & { __DSH_BOOT__?: { release?: { version?: string } } }).__DSH_BOOT__?.release?.version
+    if (!version) throw new Error('Missing Harness release on the tested document.')
+    return version
+  })
+}
 
 async function expectContentOnlyShell(surface: Surface): Promise<void> {
   await expect(surface.locator('[data-shell-leading]')).toHaveCount(0)
@@ -24,7 +49,7 @@ async function launch(path: string): Promise<string> {
   return value
 }
 async function chooseDirectory(surface: Surface, path: string): Promise<void> {
-  const picker = surface.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
+  const picker = surface.getByRole('dialog', { name: /^(Select Workspace Directory|Select folder)$/ })
   await picker.getByRole('button', { name: 'Edit path', exact: true }).click()
   const editor = picker.getByRole('textbox', { name: 'Edit path', exact: true })
   await editor.fill(path)
@@ -32,6 +57,44 @@ async function chooseDirectory(surface: Surface, path: string): Promise<void> {
   await expect(editor).toHaveCount(0)
   await picker.getByRole('button', { name: 'Open', exact: true }).click()
   await expect(picker).toBeHidden({ timeout: 30_000 })
+}
+async function verifyWorkspaceEditor(page: Page, surface: Surface, name: string, directory: string) {
+  const actions = page.getByRole('button', { name: 'Actions: ' + name, exact: true })
+  await actions.focus()
+  await actions.click()
+  if (!(await harnessVersion(surface)).startsWith('0.4.')) {
+    await expect(page.getByRole('menuitem', { name: 'Rename', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    return
+  }
+  const edit = page.getByRole('menuitem', { name: 'Edit workspace…', exact: true })
+  const dialog = surface.getByRole('dialog', { name: 'Edit workspace', exact: true })
+  const before = await catalog(surface)
+  expect(before.workspaces.find(row => row.path === directory)?.folderEditor).toBe(true)
+  await edit.click()
+  await dialog.getByRole('button', { name: 'Add folder', exact: true }).click()
+  await chooseDirectory(surface, join(directory, 'nested'))
+  const remove = dialog.getByRole('button', { name: 'Remove nested', exact: true })
+  await expect(remove).toBeVisible()
+  const save = dialog.getByRole('button', { name: 'Save', exact: true })
+  await save.click()
+  await expect(dialog).toBeHidden()
+  await actions.focus()
+  await actions.click()
+  await edit.click()
+  await remove.click()
+  await save.click()
+  await expect(dialog).toBeHidden()
+  await actions.focus()
+  await actions.click()
+  await edit.click()
+  await expect(dialog.getByRole('button', { name: 'Add folder', exact: true })).toBeVisible()
+  await expect(remove).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  const after = await catalog(surface)
+  expect(after.workspaces).toEqual(before.workspaces)
+  expect(after.sessions.map(row => row.id).sort()).toEqual(before.sessions.map(row => row.id).sort())
 }
 async function prepareConnection(page: Page, alias: string, remoteUrl: string): Promise<void> {
   await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toHaveCount(1)
@@ -302,7 +365,7 @@ async function verifyLoadingAcknowledgement(page: Page, open: () => Promise<void
     const remote = page.frameLocator('iframe[title="Remote workspace"]')
     await expect(remote.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
     await dismissWelcome(remote)
-    await expect(remote.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })).toBeVisible()
+    await expect(remote.getByRole('dialog', { name: /^(Select Workspace Directory|Select folder)$/ })).toBeVisible()
     await expect.poll(() => received, { timeout: 15_000 }).toBe(true)
     await expect(page.locator('.dc-remote-loading')).toBeVisible()
     const pending = await remoteView(remote)
@@ -369,8 +432,6 @@ async function verifyParentShortcutGuard(page: Page): Promise<void> {
 test('dedicated remote profile boots its public embedded layout without a second sidebar', async ({ page }, info) => {
   test.skip(!fixturePath, 'Set DSH_UNIFIED_FIXTURE to an isolated two-Host native fixture')
   page.setDefaultTimeout(15_000)
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message.replace(/([?&]token=)[^&\s"']+/gi, '$1[redacted]')))
   await page.goto(await launch(join(fixturePath!, 'remote.log')), { waitUntil: 'domcontentloaded' }).catch(() => { throw new Error('The isolated remote Host could not load.') })
   await expect(page.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
   await dismissWelcome(page)
@@ -379,7 +440,6 @@ test('dedicated remote profile boots its public embedded layout without a second
   await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toHaveCount(0)
   await expectContentOnlyShell(page)
   await expect(page.getByText('Failed to load plugins', { exact: true })).toHaveCount(0)
-  expect(errors).toEqual([])
   await page.screenshot({ path: info.outputPath('embedded-direct-visit.png'), fullPage: true })
 })
 
@@ -423,8 +483,6 @@ test('hot enable and disable preserve the native root, sidebar and unsent sessio
   const startup = await launch(join(fixturePath!, 'host.log'))
   const metadata = JSON.parse(await readFile(join(fixturePath!, 'processes.json'), 'utf8')) as { projects: { local: string } }
   const owner = await apiRequest.newContext()
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message.replace(/([?&]token=)[^&\s"']+/gi, '$1[redacted]')))
   const setEnabled = async (enabled: boolean) => {
     // Use a separate authenticated request context so cleanup works even if a
     // regression blanks the renderer. This is the native bundle lifecycle API.
@@ -486,7 +544,7 @@ test('hot enable and disable preserve the native root, sidebar and unsent sessio
       await expect(editor).toHaveText(draft)
       expect(await selection()).toBe(selected)
       expect(await monitor.evaluate(state => state.detached)).toBe(false)
-      expect(errors).toEqual([])
+      await expectNoPageErrors(page)
       const more = panels.getByRole('button', { name: 'More', exact: true })
       await more.click()
       await expect(page.getByRole('menuitem', { name: 'Browse other plugins', exact: true })).toBeVisible()
@@ -540,6 +598,7 @@ test('one native sidebar switches local and SSH projects while remote content st
   page.setDefaultTimeout(15_000)
   test.setTimeout(180_000)
   const storageTrace: unknown[] = []
+  selectionTraces.set(page, storageTrace)
   await page.exposeFunction('__connectionsQaStorage', (entry: unknown) => { if (storageTrace.length < 200) storageTrace.push(entry) })
   await page.addInitScript(() => {
     const record = (operation: string, key: string, value?: string) => {
@@ -552,8 +611,6 @@ test('one native sidebar switches local and SSH projects while remote content st
     Storage.prototype.removeItem = function(key) { record('remove', key); return remove.call(this, key) }
   })
   const metadata = JSON.parse(await readFile(join(fixturePath!, 'processes.json'), 'utf8')) as { alias: string; remote: { pid: number }; projects: { local: string; remote: string } }
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message.replace(/([?&]token=)[^&\s"']+/gi, '$1[redacted]')))
   await page.goto(await launch(join(fixturePath!, 'host.log')), { waitUntil: 'domcontentloaded' }).catch(() => { throw new Error('The isolated local Host could not load.') })
   await dismissWelcome(page)
   await prepareConnection(page, metadata.alias, await launch(join(fixturePath!, 'remote.log')))
@@ -580,6 +637,7 @@ test('one native sidebar switches local and SSH projects while remote content st
     await chooseDirectory(page, metadata.projects.local)
   }
   await expect(localProject).toBeVisible()
+  await verifyWorkspaceEditor(page, page, 'local-project', metadata.projects.local)
   await localProject.click()
   await expect(workspaces.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^(Open|Close) right sidebar$/ })).toBeVisible()
@@ -599,6 +657,7 @@ test('one native sidebar switches local and SSH projects while remote content st
   await expect(remote.getByRole('region', { name: 'Workspaces', exact: true })).toHaveCount(0)
   await expect(remote.getByRole('button', { name: 'Account menu', exact: true })).toHaveCount(0)
   await expectContentOnlyShell(remote)
+  await verifyWorkspaceEditor(page, remote, 'remote-project', metadata.projects.remote)
   await verifyRemoteUpload(page, remote)
   await verifyRemoteMedia(page, remote)
   await verifyNewSession(page, 'remote')
@@ -609,7 +668,7 @@ test('one native sidebar switches local and SSH projects while remote content st
 
   await workspaces.getByRole('button', { name: 'Add workspace', exact: true }).click()
   await page.getByRole('dialog', { name: 'Open a project', exact: true }).getByRole('button').filter({ hasText: connectionName }).click()
-  await remote.getByRole('dialog', { name: 'Select Workspace Directory', exact: true }).getByRole('button', { name: 'Cancel', exact: true }).click()
+  await remote.getByRole('dialog', { name: /^(Select Workspace Directory|Select folder)$/ }).getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(workspaces.locator('.dcw-session button[aria-current="page"]')).toHaveAttribute('aria-label', selectedRemote!)
   await expect(remote.getByText('native remote sidebar nested file', { exact: false })).toBeVisible()
 
@@ -642,33 +701,28 @@ test('one native sidebar switches local and SSH projects while remote content st
     const saved = localStorage.getItem('@xunz/dsh-connections/selection')
     return saved ? (JSON.parse(saved) as { sessionId?: string }).sessionId : undefined
   })).toBe(sessionId)
-  await page.reload({ waitUntil: 'domcontentloaded' })
-  try { await expect(remote.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 }) }
-  catch (error) {
-    const tracePath = info.outputPath('selection-storage-trace.json')
-    await writeFile(tracePath, JSON.stringify(storageTrace, null, 2))
-    await info.attach('selection-storage-trace.json', { path: tracePath, contentType: 'application/json' })
-    throw error
+  async function expectRestored() {
+    // Allow the local startup gate (up to 30s without an initial binding)
+    // and the separate remote presentation budget to run in sequence.
+    await expect(remote.locator('.dc-embedded-layout')).toBeVisible({ timeout: 60_000 })
+    await dismissWelcome(page)
+    await dismissWelcome(remote)
+    await expect.poll(() => selectedRemoteSession(remote), { timeout: 15_000 }).toBe(sessionId)
   }
-  await dismissWelcome(page)
-  await dismissWelcome(remote)
-  await expect.poll(() => selectedRemoteSession(remote), { timeout: 15_000 }).toBe(sessionId)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expectRestored()
   await expect(workspaces).toHaveCount(1)
   await expect(localProject).toBeVisible()
   const remoteBefore = (await readFile(`/proc/${metadata.remote.pid}/stat`, 'utf8')).split(') ')[1]!.split(' ')[19]
   await promisify(execFile)(process.execPath, ['test/integration/native-fixture.mjs', 'restart', fixturePath!])
   await page.goto(await launch(join(fixturePath!, 'host.log')), { waitUntil: 'domcontentloaded' }).catch(() => { throw new Error('The restarted isolated local Host could not load.') })
-  await dismissWelcome(page)
-  await expect(remote.locator('.dc-embedded-layout')).toBeVisible({ timeout: 30_000 })
-  await dismissWelcome(remote)
-  await expect.poll(() => selectedRemoteSession(remote), { timeout: 15_000 }).toBe(sessionId)
+  await expectRestored()
   expect((await readFile(`/proc/${metadata.remote.pid}/stat`, 'utf8')).split(') ')[1]!.split(' ')[19]).toBe(remoteBefore)
   await verifyFiles(remote, metadata.projects.remote, 'remote')
   await expect(workspaces).toHaveCount(1)
   await expect(localProject).toBeVisible()
   await expect(page.getByText('Failed to load plugins', { exact: true })).toHaveCount(0)
   await expect(remote.getByText('Failed to load plugins', { exact: true })).toHaveCount(0)
-  expect(errors).toEqual([])
   await page.screenshot({ path: info.outputPath('unified-after-local-restart.png'), fullPage: true })
 })
 
@@ -677,8 +731,6 @@ test('native settings keep models and plugins remote while General and presentat
   test.setTimeout(120_000)
   page.setDefaultTimeout(15_000)
   const metadata = JSON.parse(await readFile(join(fixturePath!, 'processes.json'), 'utf8')) as { alias: string; projects: { local: string } }
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message.replace(/([?&]token=)[^&\s"']+/gi, '$1[redacted]')))
   await page.goto(await launch(join(fixturePath!, 'host.log')), { waitUntil: 'domcontentloaded' }).catch(() => { throw new Error('The isolated local Host could not load.') })
   await dismissWelcome(page)
   const remoteLaunch = await launch(join(fixturePath!, 'remote.log'))
@@ -768,8 +820,11 @@ test('native settings keep models and plugins remote while General and presentat
   expect(remoteCatalog.sessions.map(session => session.id).sort()).toEqual(beforeRemote.sessions.map(session => session.id).sort())
   await expect(nativeSettings.getByRole('navigation').getByRole('button', { name: 'Models', exact: true })).toHaveAttribute('aria-current', 'true')
   await page.screenshot({ path: info.outputPath('native-remote-models.png'), fullPage: true })
-  const grouped = await remote.locator('body').evaluate(() =>
-    (window as Window & { __DSH_BOOT__?: { release?: { version?: string } } }).__DSH_BOOT__?.release?.version === '0.3.0-rc.4')
+  const remoteVersion = await harnessVersion(remote)
+  const grouped = !remoteVersion.startsWith('0.2.')
+  if (remoteVersion.startsWith('0.4.')) {
+    await expect(nativeSettings.getByRole('region', { name: 'Auxiliary models', exact: true })).toBeVisible()
+  }
   if (grouped) {
     await nativeSettings.getByRole('button', { name: 'Permissions and privacy', exact: true }).click()
     await expect(nativeSettings.getByText('Default session permission', { exact: true })).toBeVisible()
@@ -870,7 +925,7 @@ test('native settings keep models and plugins remote while General and presentat
     const connections = localSettings.getByRole('region', { name: 'Connections', exact: true })
     await connections.getByLabel(`More actions: ${connectionName}`).click()
     const inventory = page.context().waitForEvent('response', {
-      predicate: response => new URL(response.url()).pathname === '/api/pluginManager/listBundles'
+      timeout: 30_000, predicate: response => new URL(response.url()).pathname === '/api/pluginManager/listBundles'
         && new URL(response.url()).origin !== localOrigin,
     })
     void inventory.catch(() => {})
@@ -884,9 +939,18 @@ test('native settings keep models and plugins remote while General and presentat
     const listed = await inventory
     expect(listed.ok()).toBe(true)
     expect(new URL(listed.url()).origin).toBe(new URL((await pluginFrame.getAttribute('src'))!).origin)
-    if (grouped) await expect(plugins.getByText('Built-in plugin settings', { exact: true })).toBeVisible()
-    await expect(plugins.getByRole('heading', { name: 'Installed plugins', exact: true })).toBeVisible({ timeout: 15_000 })
-    await expect(plugins.getByRole('button', { name: /^View .*connections/i })).toBeVisible()
+    expect(await harnessVersion(plugins)).toBe(remoteVersion)
+    if (remoteVersion.startsWith('0.4.')) {
+      await expect(plugins.getByRole('heading', { name: 'Installed', exact: true })).toBeVisible()
+      await expect(plugins.getByRole('heading', { name: 'Built-in', exact: true })).toBeVisible()
+      const entry = plugins.locator('[data-plugin-package="@xunz03/dsh-connections"]').getByRole('button', { name: 'Connections', exact: true })
+      await entry.click()
+      await expect(entry).toHaveAttribute('aria-current', 'page')
+    } else {
+      if (grouped) await expect(plugins.getByText('Built-in plugin settings', { exact: true })).toBeVisible()
+      await expect(plugins.getByRole('heading', { name: 'Installed plugins', exact: true })).toBeVisible({ timeout: 15_000 })
+      await expect(plugins.getByRole('button', { name: /^View .*connections/i })).toBeVisible()
+    }
     await page.screenshot({ path: info.outputPath('native-remote-plugin-manager.png'), fullPage: true })
     await localProject.click()
     await expect(pluginFrame).toHaveCount(0)
@@ -897,7 +961,6 @@ test('native settings keep models and plugins remote while General and presentat
     expect(afterRemote.workspaces.map(workspace => workspace.id).sort()).toEqual(beforeRemote.workspaces.map(workspace => workspace.id).sort())
     expect(afterRemote.sessions.map(session => session.id).sort()).toEqual(beforeRemote.sessions.map(session => session.id).sort())
     expect(await presentationBeforeUi(remoteLaunch)).toEqual(beforeRemotePresentation)
-    expect(errors).toEqual([])
   } finally {
     page.context().off('request', observe)
     await restorePresentation(localLaunch, beforeLocalPresentation)

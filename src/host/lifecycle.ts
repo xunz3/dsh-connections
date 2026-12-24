@@ -34,8 +34,8 @@ export interface RemoteHostOptions {
 
 const messages = {
   'plugin-migration': 'This Host still has the unpublished @xunz/dsh-connections bundle. Remove it from this service profile with the native CLI before installing @xunz03/dsh-connections; retain the service homes and credentials. See the release guide.',
-  unavailable: 'The remote host needs Linux, Node 22.19+ or 24+, flock, systemd-run, and a running systemd user manager.',
-  node: 'Could not find a supported remote Node runtime. Ensure Node 22.19+ or 24+ is on PATH for noninteractive SSH, for example by checking ssh HOST node --version. Existing managed runtimes are not changed automatically.',
+  unavailable: 'The remote host needs Linux, a compatible Node runtime, flock, systemd-run, and a running systemd user manager. Harness 0.3 and 0.4 require Node ^24.22.3 or >=26.13.1.',
+  node: 'Could not find a supported Node runtime on the noninteractive SSH PATH. Check ssh HOST node --version. Harness 0.3 and 0.4 require Node ^24.22.3 or >=26.13.1. Existing managed runtimes are not changed automatically.',
   'install-tools': 'Remote installation needs npm; Harness updates and recovery also need tar. Restore the required tools, then retry.',
   runtime: 'The managed Node runtime is missing, unsupported, or has a different native ABI. Restore the Node installation recorded in owner.json/release.json before reconnecting; do not change the owned service or reuse native dependencies with another Node ABI.',
   version: `The existing remote Harness version is not supported by this Connections build. Explicitly update to one of: ${SUPPORTED_REMOTE_VERSIONS.join(', ')}.`,
@@ -43,7 +43,7 @@ const messages = {
   linger: 'Enable persistent user services on the remote host: loginctl enable-linger "$USER". Then reconnect.',
   'linger-check': 'Could not verify persistent user services on the remote host. Check loginctl show-user "$USER" --property=Linger and access to systemd-logind, then retry.',
   ownership: 'The remote Connections directory or service belongs to another installation. Resolve that conflict before connecting.',
-  install: 'The remote Harness installation failed. Harness 0.3.0-rc.4 requires Node ^24.22.3 or >=26.13.1. Check the remote npm registry, disk space, and private install.log, then reconnect.',
+  install: 'The remote Harness installation failed. Harness 0.3 and 0.4 require Node ^24.22.3 or >=26.13.1. Check the remote npm registry, disk space, and private install.log, then reconnect.',
   'plugin-activation': 'The remote Connections update could not be activated. Check the remote plugin status and private service.log, then reconnect. The Harness service was not restarted.',
   'plugin-restart': 'The remote Connections update requires a Harness restart. Finish active work, restart the managed service, then reconnect. No restart was performed automatically.',
   startup: 'The remote Harness service did not become ready. Check its private service.log and systemctl --user status dsh-connections.service.',

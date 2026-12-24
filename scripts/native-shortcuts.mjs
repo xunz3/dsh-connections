@@ -2,7 +2,7 @@ import ts from 'typescript'
 
 const nativeId = '@deepseek-ai/dsh-client-shortcuts'
 
-/** Refuse build drift in the private rc.5 content-command adapter; copy no native code. */
+/** Refuse build drift in the private content-command adapter; copy no native code. */
 export function assertNativeShortcutRegistry(source) {
   const prefix = 'window.__ModuleLoader__.load('
   const tree = ts.createSourceFile('native-shortcuts.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
@@ -13,8 +13,8 @@ export function assertNativeShortcutRegistry(source) {
   const id = registration && ts.isObjectLiteralExpression(registration)
     ? registration.properties.find(property => ts.isPropertyAssignment(property)
       && property.name.getText(tree) === 'id') : undefined
-  if (!source.startsWith(prefix) || !id || !ts.isPropertyAssignment(id)
-    || !ts.isStringLiteral(id.initializer) || id.initializer.text !== nativeId) {
+  if (!source.trimStart().startsWith(prefix) || !id || !ts.isPropertyAssignment(id)
+    || !ts.isStringLiteralLike(id.initializer) || id.initializer.text !== nativeId) {
     throw new Error('Unsupported native shortcuts bundle format')
   }
   const classes = new Map()
@@ -25,8 +25,13 @@ export function assertNativeShortcutRegistry(source) {
     ts.forEachChild(node, visit)
   }
   visit(tree)
-  const member = (name, key) => classes.get(name)?.members.find(node => key === 'constructor'
-    ? ts.isConstructorDeclaration(node) : node.name?.getText(tree) === key)?.getText(tree).replace(/\s+/g, ' ')
+  // Normalize the published compact and formatted builds through the same syntax tree.
+  const printer = ts.createPrinter({ removeComments: true })
+  const member = (name, key) => {
+    const node = classes.get(name)?.members.find(node => key === 'constructor'
+      ? ts.isConstructorDeclaration(node) : node.name?.getText(tree) === key)
+    return node && printer.printNode(ts.EmitHint.Unspecified, node, tree).replace(/\s+/g, ' ')
+  }
   const checks = [
     [member('ShortcutsService', 'constructor'), /this\.registry = new ShortcutRegistry\(/],
     [member('ShortcutsService', 'constructor'), /this\.catalog = this\.registry\.catalog;/],

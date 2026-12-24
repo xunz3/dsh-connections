@@ -14,7 +14,7 @@ export async function renderClientModule<T>(entry: string): Promise<T> {
       build.onResolve({ filter: /^(@deepseek-ai\/dsh-client-ui-primitives|\.\/icons\/index\.tsx)$/ },
         () => ({ path: 'icons', namespace: 'artwork' }))
       build.onLoad({ filter: /.*/, namespace: 'artwork' }, () => ({
-        contents: workspacePrimitives(readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives'), 'utf8')),
+        contents: workspacePrimitives(readFileSync(require.resolve('native-artwork-021'), 'utf8')),
         resolveDir: process.cwd(),
       }))
     } }],

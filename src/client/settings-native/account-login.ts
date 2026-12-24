@@ -1,7 +1,7 @@
 import { createSnapshotStore } from '../snapshot-store.js'
 import type { LoginHost, PendingLoginWindow } from '../login-host.js'
 import type { AccountSnapshot } from '@deepseek-ai/dsh-client-ui-settings-account/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 type View = NonNullable<AccountSnapshot['view']>
 type Attempt = NonNullable<View['attempt']>

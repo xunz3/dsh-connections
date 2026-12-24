@@ -1,3 +1,4 @@
+import { SlotCore, sidebarWorkspaces } from './native-slots.js'
 import { WORKSPACE_PROTOCOL } from '../src/shared/workspace-protocol.js'
 import { CONNECTION_CONTRACTS } from '../src/shared/contracts.js'
 import assert from 'node:assert/strict'
@@ -733,7 +734,7 @@ function loadWorkspaces(globals: Record<string, unknown> = {}) {
   const exports = { exports: {} as typeof import('../src/client/workspaces.js') }
   vm.runInNewContext(built.outputFiles[0].text, {
     module: exports, exports: exports.exports,
-    require: (name: string) => (name === '@deepseek-ai/dsh-client-ui-primitives' || name.startsWith('native-controls-030/')) ? {} : require(name),
+    require: (name: string) => (name === '@deepseek-ai/dsh-client-ui-primitives' || name.startsWith('@deepseek-ai/dsh-client-ui-primitives/')) ? {} : require(name),
     console, URL, URLSearchParams, crypto, setTimeout, clearTimeout, queueMicrotask, AbortController, AbortSignal,
     get window() { return globalThis.window },
     document: { hidden: false, addEventListener() {}, removeEventListener() {} },
@@ -749,7 +750,7 @@ function uiGlobals(guestError = false) {
     ...react, useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
     useState: (initial: unknown) => [guestError ? true : typeof initial === 'function' ? initial() : initial, () => {}],
     useRef: (current: unknown) => ({ current }), useEffect() {}, useLayoutEffect() {},
-  } : (name === '@deepseek-ai/dsh-client-ui-primitives' || name.startsWith('native-controls-030/')) ? { Button: 'button' } : nativeRequire(name) }
+  } : (name === '@deepseek-ai/dsh-client-ui-primitives' || name.startsWith('@deepseek-ai/dsh-client-ui-primitives/')) ? { Button: 'button' } : nativeRequire(name) }
 }
 
 function uiNodes(node: unknown): Array<{ type: unknown; props: Record<string, unknown> }> {
@@ -795,16 +796,22 @@ function localPresentationServices() {
   }
 }
 
-async function workspaceNavigationFixture(prepare?: (f: ReturnType<typeof fixture>) => void, configure?: (core: import('@deepseek-ai/dsh-client-ui-slots').SlotCore) => void, options: { cold?: boolean; document?: EventTarget & { hidden: boolean } } = {}) {
-  const { SlotCore } = await import('@deepseek-ai/dsh-client-ui-slots')
+class StartupTarget {
+  modal = false
+  closest(selector: string) {
+    return this.modal && selector === '[role="dialog"][aria-modal="true"]' ? this : null
+  }
+}
+
+async function workspaceNavigationFixture(prepare?: (f: ReturnType<typeof fixture>) => void, configure?: (core: import('@deepseek-ai/dsh-client-ui-slots/client').SlotCore) => void, options: { cold?: boolean; document?: EventTarget & { hidden: boolean } } = {}) {
   const { createSnapshotStore } = await import('@deepseek-ai/dsh-client-store')
   const { createNavigationTransaction, watchNativeNavigation } = await import('../src/client/native-shell-routing.js')
   const f = fixture()
   prepare?.(f)
-  const { installWorkspaces } = loadWorkspaces({ ...uiGlobals(), ...(options.document ? { document: options.document } : {}), window: { location: { protocol: 'http:', hostname: '127.0.0.1' }, localStorage: f.storage } })
+  const { installWorkspaces } = loadWorkspaces({ ...uiGlobals(), Element: StartupTarget, ...(options.document ? { document: options.document } : {}), window: { location: { protocol: 'http:', hostname: '127.0.0.1' }, localStorage: f.storage } })
   const core = new SlotCore(), effects: (() => void)[] = [], localCalls: string[] = []
   const removeRoot = core.register({ name: 'root', children: {
-    'main': { kind: 'keyed', scope: 'root' }, 'sidebar.workspaces': { kind: 'single', scope: 'root' },
+    'main': { kind: 'keyed', scope: 'root' }, 'sidebar.workspaces': sidebarWorkspaces,
     'conversation.hero.workspace.directoryFlow': { kind: 'single', scope: 'root' },
     'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
   } }, (() => null) as never)
@@ -916,7 +923,9 @@ test('native local New Session cancels an actual saved-workspace restore before 
 
 for (const type of ['pointerdown', 'keydown']) {
   test(`cold-start ${type} cancels only pending automatic restore and leaves native input untouched`, async () => {
-    const document = Object.assign(new EventTarget(), { hidden: false }), waiting = deferred<WorkspaceResult>()
+    const root = { inert: false }
+    const document = Object.assign(new EventTarget(), { hidden: false, getElementById: (id: string) => id === 'root' ? root : null })
+    const waiting = deferred<WorkspaceResult>()
     const shell = await workspaceNavigationFixture(f => {
       f.saved.set(savedKey, JSON.stringify({ sourceId: first, sessionId: 'chat' }))
       const respond = f.respond
@@ -928,7 +937,18 @@ for (const type of ['pointerdown', 'keydown']) {
       document.dispatchEvent(new Event(type, { cancelable: true }))
       assert.equal(shell.workspace.hasNavigationIntent(), true, 'synthetic activity cannot cancel saved restoration')
       const event = new Event(type, { cancelable: true })
-      Object.defineProperty(event, 'isTrusted', { value: true })
+      const target = new StartupTarget()
+      Object.defineProperties(event, { isTrusted: { value: true }, target: { value: target } })
+      root.inert = true
+      assert.equal(document.dispatchEvent(event), true)
+      assert.equal(shell.workspace.hasNavigationIntent(), true, 'dismissing native onboarding preserves the pending restore')
+      assert.deepEqual(JSON.parse(shell.f.saved.get(savedKey)!), { sourceId: first, sessionId: 'chat' })
+      root.inert = false
+      target.modal = true
+      assert.equal(document.dispatchEvent(event), true)
+      assert.equal(shell.workspace.hasNavigationIntent(), true, 'Account uses an aria-modal dialog without an inert root')
+      assert.equal(shell.f.saved.has(savedKey), true)
+      target.modal = false
       assert.equal(document.dispatchEvent(event), true)
       assert.equal(event.defaultPrevented, false, 'the native event is not swallowed or rerouted')
       assert.equal(shell.workspace.hasNavigationIntent(), false)
@@ -1039,11 +1059,10 @@ test('production workspace installation opens native desktop views through the v
     dshDesktop: { protocolVersion: 1, browser: { acquire() {}, release() {}, onOpenRequested() {} } },
     window: { location: { protocol: 'dsh-app:', hostname: 'app' } },
   })
-  const { SlotCore } = await import('@deepseek-ai/dsh-client-ui-slots')
   const { createSnapshotStore } = await import('@deepseek-ai/dsh-client-store')
   const core = new SlotCore()
   const removeRoot = core.register({ name: 'root', children: {
-    'main': { kind: 'keyed', scope: 'root' }, 'sidebar.workspaces': { kind: 'single', scope: 'root' },
+    'main': { kind: 'keyed', scope: 'root' }, 'sidebar.workspaces': sidebarWorkspaces,
     'conversation.hero.workspace.directoryFlow': { kind: 'single', scope: 'root' },
     'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
   } }, (() => null) as never)
@@ -1081,7 +1100,6 @@ test('production workspace installation opens native desktop views through the v
 })
 
 test('native slot delegation preserves the original leaf and follows its registration lifetime', async () => {
-  const { SlotCore } = await import('@deepseek-ai/dsh-client-ui-slots')
   const { createSnapshotStore } = await import('@deepseek-ai/dsh-client-store')
   const { installWorkspaces } = loadWorkspaces()
   const core = new SlotCore()
@@ -1091,7 +1109,7 @@ test('native slot delegation preserves the original leaf and follows its registr
   const inject = () => ({ pick: async () => '/native/project' })
   const removeRoot = core.register({ name: 'root', children: {
     [hero]: { kind: 'single', scope: 'root' }, [sidebar]: { kind: 'single', scope: 'root' },
-    'main': { kind: 'keyed', scope: 'root' }, 'sidebar.workspaces': { kind: 'single', scope: 'root' },
+    'main': { kind: 'keyed', scope: 'root' }, 'sidebar.workspaces': sidebarWorkspaces,
   } }, (() => null) as never)
   const removeHero = core.register({ name: hero, inject }, original)
   core.register({ name: sidebar, inject }, original)
@@ -1220,13 +1238,12 @@ test('native slot delegation preserves the original leaf and follows its registr
 
 
 test('missing list dependencies and shadow factory failure cannot authorize a remote view or remove the native list', async () => {
-  const { SlotCore } = await import('@deepseek-ai/dsh-client-ui-slots')
   const { createSnapshotStore } = await import('@deepseek-ai/dsh-client-store')
   const { installWorkspaces } = loadWorkspaces({ window: { location: { protocol: 'http:', hostname: '127.0.0.1' } } })
   for (const failure of ['dependencies', 'list', 'alias']) {
     const core = new SlotCore(), effects: (() => void)[] = []
     const removeRoot = core.register({ name: 'root', children: {
-      'main': { kind: 'keyed', scope: 'root' }, 'sidebar.workspaces': { kind: 'single', scope: 'root' },
+      'main': { kind: 'keyed', scope: 'root' }, 'sidebar.workspaces': sidebarWorkspaces,
       'conversation.hero.workspace.directoryFlow': { kind: 'single', scope: 'root' },
       'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
     } }, (() => null) as never)

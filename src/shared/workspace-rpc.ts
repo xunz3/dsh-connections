@@ -31,7 +31,7 @@ export async function readWorkspaceCatalog(api: WorkspaceApi, id: string, previo
         for (const row of page.workspaces) {
           const existing = workspaces.get(row.id)
           if (existing) {
-            if (existing.path !== row.path || existing.title !== row.title) throw new TypeError('Invalid workspace catalog page.')
+            if (existing.path !== row.path || existing.title !== row.title || existing.folderEditor !== row.folderEditor) throw new TypeError('Invalid workspace catalog page.')
             for (const sessionId of row.sessionIds) existing.sessionIds.push(sessionId)
           } else {
             const workspace = { ...row, sessionIds: [...row.sessionIds] }

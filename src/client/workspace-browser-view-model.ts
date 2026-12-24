@@ -13,6 +13,7 @@ export interface WorkspaceBrowserModel {
   onNewSession(sourceId: string, workspaceId: string): Action
   onAddWorkspace(): Action
   onReconnect(sourceId: string): Action
+  onEditWorkspace?(sourceId: string, workspaceId: string): Action
   onRenameWorkspace(sourceId: string, workspaceId: string, title: string): Action
   onForgetWorkspace(sourceId: string, workspaceId: string): Action
   onRenameSession(sourceId: string, sessionId: string, title: string): Action
@@ -352,6 +353,12 @@ export class WorkspaceBrowserViewModel {
   }
   renameSession(sourceId: string, id: string, title: string): Promise<void> {
     return this.rename({ sourceId, kind: 'session', id }, title, () => this.model.onRenameSession(sourceId, id, title.trim()))
+  }
+  get hasWorkspaceEditor(): boolean { return this.model.onEditWorkspace !== undefined }
+  editWorkspace(sourceId: string, id: string): Promise<void> {
+    const edit = this.model.onEditWorkspace
+    if (!edit || !this.source(sourceId)?.catalog?.workspaces.some(row => row.id === id && row.folderEditor)) return Promise.resolve()
+    return this.runRow({ sourceId, kind: 'workspace', id }, true, () => edit(sourceId, id))
   }
   renameWorkspace(sourceId: string, id: string, title: string): Promise<void> {
     return this.rename({ sourceId, kind: 'workspace', id }, title, () => this.model.onRenameWorkspace(sourceId, id, title.trim()))

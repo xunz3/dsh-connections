@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from './snapshot-store.js'
-import type { HostObservable, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { EmbeddedLayoutController } from './embedded-layout.js'
 import { settingsShell, type NativeSettingsShell } from './native-settings.js'
 import { createSettingsHostClient, type SettingsHostSnapshot } from './settings-host-bridge.js'
@@ -218,10 +218,8 @@ export function applyEmbeddedSettings(ctx: Context, layout: EmbeddedLayoutContro
   return controller
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
-    'settings.general.group.display.item': { kind: 'list'; scope: 'root'; owner: {} }
-    'settings.general.group.data.item': { kind: 'list'; scope: 'root'; owner: {} }
     'connections.settings.permission': { kind: 'single'; scope: 'root'; owner: {} }
     'connections.settings.sessionLog': { kind: 'single'; scope: 'root'; owner: {} }
   }

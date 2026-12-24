@@ -18,7 +18,9 @@ import type {
 interface NativeWorkspace {
   readonly id?: string
   readonly workspaceId?: string
-  readonly path: string
+  /** 0.2/0.3 store the path on the workspace. 0.4 resolves it from the environment. */
+  readonly path?: string
+  readonly defaultEnvironmentId?: string
   readonly title: string
   readonly sessionIds: readonly string[]
 }
@@ -35,6 +37,7 @@ interface NativeSessionSummary {
 export interface WorkspaceEndpointServices {
   workspaceRegistry: {
     list(): readonly NativeWorkspace[]
+    readonly environments?: { mainDirectory(id: string): string }
     readonly archivedSessionIds: readonly string[]
     readonly pinnedSessionIds: readonly string[]
   }
@@ -98,8 +101,16 @@ const statuses: Record<WorkspaceErrorCode, number> = {
 function displayTitle(value: unknown): string {
   return typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 512) : ''
 }
-function workspace(row: NativeWorkspace): WorkspaceCatalogWorkspace {
-  return { id: row.id ?? row.workspaceId ?? '', path: row.path, title: displayTitle(row.title), sessionIds: [...row.sessionIds] }
+function workspace(row: NativeWorkspace, registry: WorkspaceEndpointServices['workspaceRegistry']): WorkspaceCatalogWorkspace {
+  // Match the native Workspace feed. The main folder may change or belong to several
+  // projects. Never infer identity or send the environment's other resources over SSH.
+  const path = row.defaultEnvironmentId === undefined
+    ? row.path : registry.environments?.mainDirectory(row.defaultEnvironmentId)
+  if (!path) throw new EndpointError('UNAVAILABLE')
+  return {
+    id: row.id ?? row.workspaceId ?? '', path, title: displayTitle(row.title), sessionIds: [...row.sessionIds],
+    ...(row.defaultEnvironmentId === undefined ? {} : { folderEditor: true }),
+  }
 }
 function emptyCatalog(): WorkspaceCatalog {
   return { workspaces: [], sessions: [], archivedSessionIds: [], pinnedSessionIds: [] }
@@ -241,7 +252,7 @@ export class WorkspaceEndpoint {
         }
         const { items } = await sessionController.list({}, signal)
         const catalog: WorkspaceCatalog = {
-          workspaces: workspaceRegistry.list().map(workspace),
+          workspaces: workspaceRegistry.list().map(row => workspace(row, workspaceRegistry)),
           sessions: items.map(row => ({
             id: row.sessionId, title: displayTitle(row.projections?.values.title), updatedAt: row.updatedAt,
             running: row.running, blank: row.blank,

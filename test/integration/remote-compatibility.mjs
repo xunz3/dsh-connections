@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn, execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, mkdir, open, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -33,13 +33,14 @@ for (const prefix of installations) {
     assert.equal(evaluatePluginCompatibility(remote, {}, candidate), undefined, `Remote engines must admit ${candidate}`)
     assert.equal(evaluatePluginCompatibility(local, {}, candidate) === undefined, !['0.2.1-rc.2', '0.2.1-rc.3'].includes(candidate), 'Local admission starts at 0.2.1-rc.5 for reviewed remote releases')
   }
-  for (const candidate of ['0.2.1-rc.1', '0.2.1-rc.4', '0.2.2-alpha.2', '0.2.2', '0.3.0']) assert(evaluatePluginCompatibility(remote, {}, candidate), 'Untested releases must be rejected')
+  for (const candidate of ['0.2.1-rc.1', '0.2.1-rc.4', '0.2.2-alpha.2', '0.2.2', '0.3.0', '0.4.0-alpha.2', '0.4.0']) assert(evaluatePluginCompatibility(remote, {}, candidate), 'Untested releases must be rejected')
   const root = await mkdtemp(join(tmpdir(), `dsh-connections-compat-${version}-`))
   const archive = join(root, createHash('sha256').update(archiveBytes).digest('hex') + '.tgz')
   await writeFile(archive, archiveBytes, { mode: 0o600 })
   const env = Object.fromEntries(['HOME', 'USER', 'LOGNAME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'NODE_EXTRA_CA_CERTS'].filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]))
   env.DSH_HOME = join(root, 'home')
   env.DSH_AGENTS_HOME = join(root, 'agents')
+  const installEnv = { ...env, pnpm_config_package_import_method: 'copy' }
   for (const path of [env.DSH_HOME, env.DSH_AGENTS_HOME]) await mkdir(path, { mode: 0o700 })
   let child
   let handle
@@ -48,7 +49,7 @@ for (const prefix of installations) {
   let passed = false
   try {
     console.log(`${version}: installing the checked remote archive in an isolated profile.`)
-    const installed = await execute(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', '--save-exact', archive], { cwd: root, env, timeout: 300000, maxBuffer: 4 * 1024 * 1024 })
+    const installed = await execute(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', '--save-exact', archive], { cwd: root, env: installEnv, timeout: 300000, maxBuffer: 4 * 1024 * 1024 })
     await writeFile(join(root, 'install.log'), installed.stdout + installed.stderr, { mode: 0o600 })
     handle = await open(join(root, 'service.log'), 'w', 0o600)
     child = spawn(process.execPath, [cli, '--profile', 'web', '--host', '127.0.0.1', '--port', '0', '--no-open'], { cwd: root, env, stdio: ['ignore', handle.fd, handle.fd] })
@@ -61,13 +62,29 @@ for (const prefix of installations) {
     }
     assert(launch, `Native ${version} did not become ready; inspect private log in ${root}`)
     const origin = new URL(launch).origin
-    const login = await fetch(launch, { redirect: 'manual', signal: AbortSignal.timeout(5000) })
-    assert.equal(login.status, 303)
-    const expected = 'dsh-auth-' + createHash('sha256').update(new URL(origin).host).digest('base64url') + '='
-    let cookie = login.headers.getSetCookie().find(value => value.startsWith(expected))?.split(';')[0]
-    assert(cookie)
+    async function authenticate(phase) {
+      // The launch line can precede completion of the first profile load.
+      // Identify the phase on timeout without logging the owner URL.
+      const login = await fetch(launch, { redirect: 'manual', signal: AbortSignal.timeout(30_000) })
+        .catch(error => { throw new Error(`Native ${version} ${phase} authentication failed (${error.name})`) })
+      assert.equal(login.status, 303)
+      const expected = 'dsh-auth-' + createHash('sha256').update(new URL(origin).host).digest('base64url') + '='
+      const value = login.headers.getSetCookie().find(value => value.startsWith(expected))?.split(';')[0]
+      assert(value)
+      return value
+    }
+    let cookie = await authenticate('startup')
     async function post(path, body, signal) {
-      const response = await fetch(new URL(path, origin), { method: 'POST', redirect: 'error', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(20000), ...(signal ? [signal] : [])]) })
+      // Cold inventory reads resolve metadata for every installed module. Keep
+      // the ordinary deadline for workspace requests and all mutations.
+      const deadline = AbortSignal.timeout(path === '/api/pluginManager/listPlugins' ? 60_000 : 20_000)
+      const response = await fetch(new URL(path, origin), {
+        method: 'POST', redirect: 'error', headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify(body), signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
+      }).catch(error => {
+        if (deadline.aborted) throw new Error(`Native ${version} timed out on ${path} ${body.op ?? ''}`)
+        throw error
+      })
       assert.equal(response.status, 200)
       return response.json()
     }
@@ -90,19 +107,18 @@ for (const prefix of installations) {
     assert.equal(entries.length, 1)
     assert.equal(entries[0].enabled, true)
     const installedClient = join(env.DSH_HOME, 'profiles/web/node_modules', local.name, 'dist/client.js')
+    assert.equal((await stat(installedClient)).nlink, 1, 'A live client must not share HMR file metadata with other profiles')
     const expectedClient = await readFile(installedClient)
     await rm(installedClient)
     const repairArchive = archive.replace(/\.tgz$/, '-repair-' + randomUUID() + '.tgz')
     await writeFile(repairArchive, archiveBytes, { mode: 0o600 })
-    const repaired = await execute(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', '--save-exact', repairArchive], { cwd: root, env, timeout: 300000, maxBuffer: 4 * 1024 * 1024 })
+    const repaired = await execute(process.execPath, [cli, 'plugin', '--profile', 'web', 'add', '--save-exact', repairArchive], { cwd: root, env: installEnv, timeout: 300000, maxBuffer: 4 * 1024 * 1024 })
     await writeFile(join(root, 'repair.log'), repaired.stdout + repaired.stderr, { mode: 0o600 })
     assert.deepEqual(await readFile(installedClient), expectedClient, 'Native same-byte repair must restore missing package bytes')
+    assert.equal((await stat(installedClient)).nlink, 1, 'Repaired clients must retain independent file metadata')
     // Production maintenance authenticates afresh after CLI writes. Match that
     // boundary instead of reusing a pre-install owner session in this fixture.
-    const refreshedLogin = await fetch(launch, { redirect: 'manual', signal: AbortSignal.timeout(5000) })
-    assert.equal(refreshedLogin.status, 303)
-    cookie = refreshedLogin.headers.getSetCookie().find(value => value.startsWith(expected))?.split(';')[0]
-    assert(cookie)
+    cookie = await authenticate('post-repair')
     assert.equal((await rpc('setPluginEnabled', { id: entries[0].entryId, enabled: true })).application, 'applied')
     const catalog = await post('/api/connections/workspaces', { op: 'catalog', protocol: WORKSPACE_PROTOCOL })
     assert.equal(catalog.ok, true)
@@ -142,7 +158,7 @@ for (const prefix of installations) {
       const welcome = page.getByRole('dialog', { name: 'Get started', exact: true })
       if (await welcome.waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false)) await welcome.getByRole('button', { name: 'Close', exact: true }).click()
       revision = (await workspace({ op: 'navigate', channel: view.value.channel, requestId: randomUUID(), target: { kind: 'pick' } })).revision
-      const picker = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
+      const picker = page.getByRole('dialog', { name: /^(Select Workspace Directory|Select folder)$/ })
       await expect(picker).toBeVisible({ timeout: 30000 })
       await expect.poll(async () => {
         const presented = await workspace({ op: 'viewState', channel: view.value.channel })
@@ -174,7 +190,7 @@ for (const prefix of installations) {
       await expect(settings).toBeVisible({ timeout: 30000 })
       await settings.getByRole('navigation').getByRole('button', { name: 'Models', exact: true }).click()
       await expect(settings.getByRole('navigation').getByRole('button', { name: 'Models', exact: true })).toHaveAttribute('aria-current', 'true')
-      if (version === '0.3.0-rc.4') {
+      if (!version.startsWith('0.2.')) {
         await settings.getByRole('button', { name: 'Permissions and privacy', exact: true }).click()
         await expect(settings.getByText('Default session permission', { exact: true })).toBeVisible()
         await expect(settings.getByText('Upload session log when using the official model API', { exact: true })).toBeVisible()

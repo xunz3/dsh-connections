@@ -6,7 +6,7 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { buildSync, transformSync } from 'esbuild'
 import { createSnapshotStore } from '../src/client/snapshot-store.js'
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from './native-slots.js'
 import { WorkspaceController, viewClientId } from '../src/client/workspace-controller.js'
 import { CONNECTION_CONTRACTS } from '../src/shared/contracts.js'
 import { WORKSPACE_PROTOCOL } from '../src/shared/workspace-protocol.js'
@@ -21,7 +21,7 @@ const nativeRequire = createRequire(import.meta.url)
 const module = { exports: {} as typeof import('../src/client/settings-host-menu.js') }
 const compiled = buildSync({ entryPoints: ['src/client/settings-host-menu.tsx'], bundle: true, packages: 'external', format: 'cjs', write: false }).outputFiles[0].text
 runInNewContext(compiled, { module, exports: module.exports,
-  require: (id: string) => id === '@deepseek-ai/dsh-client-ui-primitives' || id.startsWith('native-controls-030/') ? {} : nativeRequire(id),
+  require: (id: string) => id === '@deepseek-ai/dsh-client-ui-primitives' || id.startsWith('@deepseek-ai/dsh-client-ui-primitives/') ? {} : nativeRequire(id),
 })
 const { installSettingsHostAction } = module.exports
 const settled = () => new Promise<void>(resolve => setImmediate(resolve))

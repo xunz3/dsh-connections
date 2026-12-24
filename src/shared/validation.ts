@@ -69,7 +69,7 @@ function boolean(value: unknown): boolean {
 
 export function parseVersion(value: unknown): string {
   const version = text(value, 64)
-  if (!/^0\.[23]\.\d+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?$/.test(version)) throw new TypeError('Use an exact Harness version.')
+  if (!/^0\.[234]\.\d+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?$/.test(version)) throw new TypeError('Use an exact Harness version.')
   return version
 }
 

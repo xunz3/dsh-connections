@@ -17,7 +17,7 @@ const nativeRequire = createRequire(import.meta.url)
 const module = { exports: {} as typeof import('../src/client/embedded.js') }
 const compiled = buildSync({ entryPoints: ['src/client/embedded.tsx'], bundle: true, packages: 'external', format: 'cjs', write: false }).outputFiles[0].text
 runInThisContext(`(function(module, exports, require) { ${compiled}\n})`)(module, module.exports,
-  (id: string) => id === '@deepseek-ai/dsh-client-ui-primitives' || id.startsWith('native-controls-030/') ? {} : nativeRequire(id))
+  (id: string) => id === '@deepseek-ai/dsh-client-ui-primitives' || id.startsWith('@deepseek-ai/dsh-client-ui-primitives/') ? {} : nativeRequire(id))
 const { EmbeddedViewController, embeddedChannel, embeddedEndpoint } = module.exports
 
 const channel = 'a'.repeat(43)
@@ -43,12 +43,13 @@ function fixture(initial: WorkspaceViewState, settings?: EmbeddedSettingsAdapter
   const selection = createSnapshotStore<{ key: string | undefined }>({ key: 'previous' })
   const layout = new EmbeddedLayoutController(id => id !== 'plugins' || plugins)
   const opened: string[] = []
+  const edited: string[] = []
   const created: string[] = []
   const started: Array<string | undefined> = []
   const blockedWorkspaces = new Map<string, Promise<void>>()
   let create = async () => ({ workspaceId: 'created' })
   let start = async (id: string | undefined) => `${id ?? 'project'}-new-session`
-  const workspaceList = createSnapshotStore({ phase: 'ready', items: [{ workspaceId: 'project' }] })
+  const workspaceList = createSnapshotStore({ phase: 'ready', items: [{ workspaceId: 'project', defaultEnvironmentId: 'env' }] })
   const context = {
     layout,
     uiSession: { adapter: { current: selection } },
@@ -58,11 +59,12 @@ function fixture(initial: WorkspaceViewState, settings?: EmbeddedSettingsAdapter
       create: async ({ path }: { path: string }) => {
         created.push(path)
         const result = await create()
-        workspaceList.update(value => { value.items.push({ workspaceId: result.workspaceId }) })
+        workspaceList.update(value => { value.items.push({ workspaceId: result.workspaceId, defaultEnvironmentId: 'new-env' }) })
         return result
       },
     },
     uiWorkspace: {
+      editProject: (id: string) => { edited.push(id) },
       openSession: (id: string) => { opened.push(id); selection.set({ key: id }); layout.selectPanel(null) },
       openWorkspace: async (id: string, beforeOpen: (id: string) => void) => {
         const signal = layout.beginNavigation()
@@ -116,7 +118,7 @@ function fixture(initial: WorkspaceViewState, settings?: EmbeddedSettingsAdapter
   }
   const controller = new EmbeddedViewController(context as unknown as Context, channel, endpoint, undefined, settings, polling)
   return {
-    controller, context, selection, reports, requests, opened, created, started, blockedWorkspaces,
+    controller, context, selection, reports, requests, opened, created, edited, started, blockedWorkspaces,
     setPollError(value: Error | undefined) { pollError = value },
     setReportError(value: Error | undefined) { reportError = value },
     get finalReports() { return reports.filter(report => report.presented !== true) },
@@ -127,6 +129,21 @@ function fixture(initial: WorkspaceViewState, settings?: EmbeddedSettingsAdapter
     push(value: WorkspaceViewState) { current = value; if (deliver) deliver(value); else queued.push(value) },
   }
 }
+
+test('editing a remote environment uses its native dialog without starting or switching sessions', async t => {
+  const f = fixture(intent(1, { kind: 'editWorkspace', id: 'project' }))
+  t.after(() => f.controller.dispose())
+  f.controller.start()
+  await until(() => f.finalReports.length === 1)
+  assert.deepEqual(f.edited, ['project'])
+  assert.equal(f.finalReports[0].sessionId, 'previous')
+  assert.deepEqual(f.opened, [])
+  assert.deepEqual(f.created, [])
+  f.push(intent(2, { kind: 'editWorkspace', id: 'gone' }))
+  await until(() => f.finalReports.length === 2)
+  assert.equal(f.finalReports[1].error, 'NAVIGATION_FAILED')
+  assert.deepEqual(f.edited, ['project'])
+})
 
 test('embedded channels accept only one complete view capability', () => {
   assert.equal(embeddedChannel(`#connections-view=${channel}`), channel)

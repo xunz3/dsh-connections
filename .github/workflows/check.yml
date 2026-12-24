@@ -111,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        local: [0.2.1-rc.5, 0.2.2-rc.5, 0.3.0-rc.4]
+        local: [0.2.1-rc.5, 0.2.2-rc.5, 0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.1]
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 20

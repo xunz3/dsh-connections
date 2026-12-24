@@ -79,7 +79,16 @@ The helper installs the normal plugin in a local profile and `dist/remote-plugin
 
 For the standalone settings test, supply `DSH_WEB_LOG` pointing to an isolated Host's private startup log and run `pnpm exec playwright test native.spec.ts --config playwright.native.config.ts`. `DSH_EXPECT_SSH_HOSTS=1` also requires a nonempty configuration discovery list. The test adds a marked existing-service connection to a reserved `.invalid` target, immediately switches off its automatic connection attempt, checks persistence and removes it. It never installs a remote service.
 
-## Latest recorded validation — 2026-11-04
+## Harness 0.4 checks
+
+Use Node 24.22.3 or a later 24.x release for the current native test matrix.
+The [native UI review](native-ui.md#review-record) records the latest Web
+acceptance and remaining platform checks. To exercise different versions
+together, set `DSH_QA_REMOTE_CLI` to the other installed CLI and
+`DSH_QA_PACKAGE` to the absolute path of the checked tarball. The local CLI
+is still supplied as `DSH_QA_CLI`. Use the same build for both Hosts.
+
+## Historical validation — 2026-11-04
 
 These are the recorded 0.1.9 release checks, not a claim that each documentation
 edit reruns platform acceptance. Local artifacts are excluded from Git.

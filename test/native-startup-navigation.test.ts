@@ -15,23 +15,23 @@ import { WorkspaceController } from '../src/client/workspace-controller.js'
 import { CONNECTION_CONTRACTS } from '../src/shared/contracts.js'
 import { WORKSPACE_PROTOCOL, type WorkspaceRequest, type WorkspaceResultMap } from '../src/shared/workspace-protocol.js'
 
-// Execute the complete published rc.5 factory. The class is not a public export;
+// Execute the complete published Workspace factory. The class is not a public export;
 // this one dev-only assignment exposes it without replacing/extracting any of
 // its methods. Visual components are never rendered in this service regression.
 interface NativeWorkspace {
   selection: { getSnapshot(): { sessionId?: string }; set(value: { sessionId?: string }): void }
   startSession(workspaceId?: string): void
 }
-type NativeConstructor = new (ctx: Cordis.Context, picker: unknown, workspaces: unknown, sessions: unknown, view: unknown, notify: (value: unknown) => void) => NativeWorkspace
+type NativeConstructor = new (ctx: Cordis.Context, picker: unknown, workspaces: unknown, sessions: unknown, view: unknown, notify: (value: unknown) => void, recentViewLimit: unknown, editProject: () => void) => NativeWorkspace
 const require = createRequire(import.meta.url)
 const nativeSource = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-workspace/client'), 'utf8')
-const exportPoint = '\t\texports.apply = apply;'
+const exportPoint = 'exports.apply=apply;'
 assert.equal(nativeSource.split(exportPoint).length, 2, 'the dev exposure must match one published factory export boundary')
 const exposed = nativeSource.replace(exportPoint, '\t\texports.qaUiWorkspaceService = UiWorkspaceService;\n' + exportPoint)
 let NativeUiWorkspace!: NativeConstructor
 const modules: Record<string, unknown> = {
   '@deepseek-ai/cordis': Cordis, '@deepseek-ai/dsh-client-store': nativeStores,
-  '@deepseek-ai/dsh-client-ui-primitives': {}, react: React, 'react/jsx-runtime': jsx,
+  '@deepseek-ai/dsh-client-ui-primitives/client': {}, react: React, 'react/jsx-runtime': jsx,
 }
 runInNewContext(exposed, {
   AbortController, AbortSignal, console,
@@ -71,13 +71,15 @@ function fixture(deferRemote = false) {
     },
   }
   ctx.provide('layout', layout as never)
+  ctx.provide('uiSession', { sessionStatus: createSnapshotStore({ byId: {} }) } as never)
   ctx.provide('locale', { bind: () => () => 'Native create failed' } as never)
-  const workspaces = createSnapshotStore({ phase: 'loading', items: [{ workspaceId: localWorkspace, path: '/local', sessionIds: [localBlank] }], archivedSessionIds: [] as string[], pinnedSessionIds: [] as string[] })
+  const workspaces = createSnapshotStore({ phase: 'loading', items: [{ workspaceId: localWorkspace, path: '/local', defaultEnvironmentId: 'env', sessionIds: [localBlank] }], archivedSessionIds: [] as string[], pinnedSessionIds: [] as string[] })
   const sessions = createSnapshotStore({ phase: 'loading', ids: [localBlank], byId: {
     [localBlank]: { id: localBlank, blank: true, cwd: '/local', updatedAt: 1, projectionValues: {} },
   } })
   const nativeGate = deferred<void>()
-  const native = new NativeUiWorkspace(ctx, {}, { list: workspaces }, {
+  const environments = createSnapshotStore([{ environmentId: 'env', resources: [{ path: '/local' }, { path: '/other' }] }])
+  const native = new NativeUiWorkspace(ctx, {}, { list: workspaces, environments }, {
     list: sessions,
     async refreshProjections(id: string) { records.push(`projections:${id}`); await nativeGate.promise },
     async create(request: unknown) { nativeCreates.push(structuredClone(request)); return localBlank },
@@ -87,7 +89,7 @@ function fixture(deferRemote = false) {
       return { sessionId: id, release() { nativeReleases.push(id) } }
     },
     subagentAddress: () => undefined,
-  }, {}, value => warnings.push(value))
+  }, {}, value => warnings.push(value), createSnapshotStore(0), () => {})
   native.selection.set({ sessionId: localBlank })
 
   const storage = new Map<string, string>([[savedKey, JSON.stringify({ sourceId: remoteId, sessionId: 'remote-chat' })]])

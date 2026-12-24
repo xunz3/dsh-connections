@@ -1,9 +1,11 @@
 Native integration uses two real Harness processes and OpenSSH. It requires
-Linux, a Node release supported by both Hosts (`^24.22.3 || >=26.13.1` for 0.3.0-rc.4), `ssh`, `sshd`, `ssh-keygen`, an installed Harness CLI, and a built
+Linux, a Node release supported by both Hosts (`^24.22.3 || >=26.13.1` for the reviewed 0.3 and 0.4 releases), `ssh`, `sshd`, `ssh-keygen`, an installed Harness CLI, and a built
 plugin. It does not call a model or modify user profiles.
 
 CI installs the checked release tarball by setting `DSH_QA_PACKAGE` to its absolute
 path. The default is the repository directory for local development.
+Set `DSH_QA_REMOTE_CLI` to use a different Harness release on the second Host.
+It defaults to `DSH_QA_CLI`.
 
 Build first so `dist/remote-plugin.tgz` exists, then start the isolated fixture:
 
@@ -22,7 +24,10 @@ patch to disable the native layout and selects the Connections content layout.
 Both keep their native conversation, files and session services. Each Host has
 its own temporary `DSH_HOME`, agent store, project directory and loopback port.
 Remote archives use content-hash filenames so a same-version rebuild cannot
-reuse a cached package. Before either Host starts, the helper checks the
+reuse a cached package. Like managed installs, the fixture uses pnpm's copy
+import method. Shared hard links would let another profile's install or repair
+change the client file's ctime and trigger native hot reloading.
+Before either Host starts, the helper checks the
 installed host/client hashes against the current build and records them in
 `processes.json`; rebuild and reinstall when this check reports stale files.
 
@@ -35,6 +40,8 @@ The tests cover:
 
 - Native remote boot without a second sidebar, and a clear direct-visit prompt.
 - One Workspaces sidebar containing local and remote project/session rows.
+- The native 0.4 workspace editor on each supporting Host, with folder edits,
+  unchanged session identity and inline rename on previous releases.
 - Fresh plugin composition providing one native sidebar and one Connections
   settings page, without a duplicate native sidebar deployment.
 - Both the sidebar and conversation workspace picker offering local and remote

@@ -18,7 +18,7 @@ test('validates management input before SSH and sanitizes remote failures', asyn
   let called = false
   const options: RemoteHostOptions = { workspacePlugin: false, executor: async () => { called = true; return JSON.stringify({ error: 'install' }) } }
   for (const target of ['-Fother', 'host; command', 'user@host\n']) await assert.rejects(prepareHost({ target }, options), TypeError)
-  for (const version of ['latest', '^0.2.1', '0.4.0', '0.2.1; command']) await assert.rejects(updateHost({ target: 'dev', version }, options), TypeError)
+  for (const version of ['latest', '^0.2.1', '0.5.0', '0.2.1; command']) await assert.rejects(updateHost({ target: 'dev', version }, options), TypeError)
   assert.equal(called, false)
   await assert.rejects(prepareHost({ target: 'dev' }, options), { code: 'install' })
   await assert.rejects(prepareHost({ target: 'dev' }, { workspacePlugin: false, executor: async () => JSON.stringify({ error: token }) }), error => {
@@ -210,12 +210,13 @@ test('transfers the private workspace bundle through a request file and installs
     assert.equal(await readFile(join(f.directory, 'plugin-runtime'), 'utf8'), digest)
     assert.deepEqual(await readFile(join(root, 'plugins', `${digest}.tgz`)), archive)
     assert.equal((await stat(join(root, 'plugins', `${digest}.tgz`))).mode & 0o777, 0o600)
-    const installs = (await readFile(join(f.directory, 'plugin-installs.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { args: string[]; digest: string; home: string; agents: string; path: string; inheritedUnrelatedKey: boolean })
+    const installs = (await readFile(join(f.directory, 'plugin-installs.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { args: string[]; digest: string; home: string; agents: string; path: string; importMethod: string; inheritedUnrelatedKey: boolean })
     assert.equal(installs.length, 1)
     assert.deepEqual(installs[0]!.args, ['plugin', '--profile', 'web', 'add', '--save-exact', join(root, 'plugins', `${digest}.tgz`)])
     assert.equal(installs[0]!.digest, digest)
     assert.equal(installs[0]!.home, join(root, 'home'))
     assert.equal(installs[0]!.agents, join(root, 'agents'))
+    assert.equal(installs[0]!.importMethod, 'copy')
     assert.ok(installs[0]!.path.startsWith(`${join(root, 'installer/node_modules/.bin')}:`))
     assert.equal(installs[0]!.inheritedUnrelatedKey, false)
     const commands = (await readFile(join(f.directory, 'commands.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line) as { command: string; args: string[]; requestFileMode?: number; requestBytes?: number })

@@ -360,7 +360,7 @@ test('unrelated immutable application commands stay outside the compatibility bo
 
 test('build validation rejects changes to native command identity or dispatch', () => {
   assertNativeShortcutRegistry(buildSource)
-  assert.throws(() => assertNativeShortcutRegistry(buildSource.replace('this.commands.set(command.id, command)', 'this.commands.set(command.id, { ...command })')), /command identity contract/)
-  assert.throws(() => assertNativeShortcutRegistry(buildSource.replace('this.bindings.set(bindingKey(row.binding), command)', 'this.bindings.set(bindingKey(row.binding), { ...command })')), /command identity contract/)
+  assert.throws(() => assertNativeShortcutRegistry(buildSource.replace('this.commands.set(command.id,command)', 'this.commands.set(command.id, { ...command })')), /command identity contract/)
+  assert.throws(() => assertNativeShortcutRegistry(buildSource.replace('this.bindings.set(bindingKey(row.binding),command)', 'this.bindings.set(bindingKey(row.binding), { ...command })')), /command identity contract/)
   assert.throws(() => assertNativeShortcutRegistry(buildSource.replace('command.resolve(context)', 'command.cachedResolve(context)')), /command identity contract/)
 })

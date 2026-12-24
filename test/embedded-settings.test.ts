@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Context } from '@deepseek-ai/cordis'
-import { SlotCore, type StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore, type StoredEntry } from './native-slots.js'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { EmbeddedSettingsController, createEmbeddedSettingsHosts, installEmbeddedPermissionSettings } from '../src/client/embedded-settings.js'
 import type { SettingsHostSnapshot } from '../src/client/settings-host-bridge.js'

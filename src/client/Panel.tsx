@@ -1,4 +1,4 @@
-import { Switch, Checkbox, Button } from './native-controls.js'
+import { Switch, Checkbox, Button, FailureNotice, useRetryNotice } from './native-controls.js'
 import { useEffect, useRef, useState } from 'react'
 import { IconEllipsisOutlineRegular, IconFolderOpenRegular, IconProjectAddOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { HostDot, Menu, Tooltip, UiStyles, type MenuItem } from './ui/index.js'
@@ -111,7 +111,8 @@ export function Panel({ api, t, onOpen, onAddWorkspace, onManagePlugins, local =
   api: ConnectionsApi; t: Translate; onOpen(id: string): Promise<void>; onAddWorkspace?(id: string): Promise<void>; onManagePlugins?(id: string): Promise<void>; local?: boolean
 }) {
   const [rows, setRows] = useState<ConnectionView[]>()
-  const [refreshError, setRefreshError] = useState('')
+  const [refreshError, setRefreshError] = useState<string>()
+  const [retrying, setRetrying] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState<SaveConnection>()
@@ -122,12 +123,20 @@ export function Panel({ api, t, onOpen, onAddWorkspace, onManagePlugins, local =
   const [opening, setOpening] = useState<string>()
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const polling = useRef<ReturnType<typeof pollConnections>>()
+  const notice = useRetryNotice(refreshError, retrying, () => {
+    setRetrying(true)
+    polling.current?.refresh()
+  })
   const generation = useRef(0)
   const operations = useRef(new Map<string, number>())
   const submitting = useRef(false)
   useEffect(() => {
     generation.current++; operations.current.clear(); submitting.current = false; setSaving(false); setOpening(undefined); setDialogError(''); setErrors({})
-    const current = pollConnections({ document, read: () => api.list(), onValue: next => { setRows(next); setRefreshError('') }, onError: () => setRefreshError(t('failed')) })
+    const current = pollConnections({
+      document, read: () => api.list(),
+      onValue: next => { setRows(next); setRefreshError(undefined); setRetrying(false) },
+      onError: () => { setRefreshError(t('failed')); setRetrying(false) },
+    })
     polling.current = current
     return () => { generation.current++; current.dispose(); if (polling.current === current) polling.current = undefined }
   }, [api, t])
@@ -179,7 +188,7 @@ export function Panel({ api, t, onOpen, onAddWorkspace, onManagePlugins, local =
     <header className="dc-page-heading"><h2>{t('title')}</h2><p>{t('subtitle')}</p></header>
     {!local && <p className="dc-note" role="status">{t('browserNote')}</p>}
     <div className="dc-heading"><h3>{t('sshFromHere')}</h3><Button className="dc-native" variant="primary" size="sm" disabled={!local || rows === undefined} onClick={() => setAdding(true)}>{t('add')}</Button></div>
-    {rows === undefined ? <p role="status">{t('loading')}</p> : !rows.length ? <div className="dc-empty"><ConnectionsIcon size={32} /><strong>{t('empty')}</strong><p>{t('emptyHint')}</p><Button className="dc-native" variant="ghost" disabled={!local} onClick={() => setAdding(true)}>{t('addSsh')}</Button></div> : <ul className="dc-list">
+    {rows === undefined ? !notice.message && <p role="status">{t('loading')}</p> : !rows.length ? <div className="dc-empty"><ConnectionsIcon size={32} /><strong>{t('empty')}</strong><p>{t('emptyHint')}</p><Button className="dc-native" variant="ghost" disabled={!local} onClick={() => setAdding(true)}>{t('addSsh')}</Button></div> : <ul className="dc-list">
       {rows.map(row => {
         const enabled = row.autoConnect === true || row.phase === 'connected' || row.phase === 'connecting' || row.phase === 'updating'
         const available = local && row.phase === 'connected' && opening !== row.id
@@ -200,7 +209,7 @@ export function Panel({ api, t, onOpen, onAddWorkspace, onManagePlugins, local =
         </li>
       })}
     </ul>}
-    {refreshError && <p className="dc-error" role="alert">{refreshError}</p>}
+    {notice.message !== undefined && <FailureNotice {...notice} message={notice.message} retryLabel={t('retry')} />}
     <p className="dc-note dc-switch-note">{t('switchHint')}</p>
     <details className="dc-setup"><summary>{t('setup')}</summary><p>{t('step1')}</p><pre>ssh devbox</pre><p>{t('step2')}</p><p className="dc-note">{t('setupNote')}</p></details>
     {api.diagnostics && <p><button className="dc-text-action" onClick={() => setDiagnosticsOpen(true)}>{t('diagnosticOpen')}</button></p>}

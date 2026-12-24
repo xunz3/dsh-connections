@@ -6,13 +6,14 @@ import { runInNewContext } from 'node:vm'
 import { Context, Service } from '@deepseek-ai/cordis'
 import * as stores from '@deepseek-ai/dsh-client-store'
 import * as ownedStores from '../src/client/snapshot-store.js'
-import * as slots from '@deepseek-ai/dsh-client-ui-slots'
+import { slots } from './native-slots.js'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as connectionMessages from '../src/client/messages.js'
 import { settingsShell } from '../src/client/native-settings.js'
 import * as routing from '../src/client/native-shell-routing.js'
+import * as services from '../src/client/native-services.js'
 import { transformSync } from 'esbuild'
 import type { SidebarRootInjected } from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -22,8 +23,8 @@ import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 const require = createRequire(import.meta.url)
 let nativeSidebar!: typeof import('@deepseek-ai/dsh-client-ui-sidebar/client')
 const modules: Record<string, unknown> = {
-  '@deepseek-ai/dsh-client-store': stores, '@deepseek-ai/dsh-client-ui-slots': slots,
-  react: React, 'react/jsx-runtime': jsx, '@deepseek-ai/dsh-client-ui-primitives': {},
+  '@deepseek-ai/dsh-client-store': stores, '@deepseek-ai/dsh-client-ui-slots/client': slots,
+  react: React, 'react/jsx-runtime': jsx, '@deepseek-ai/dsh-client-ui-primitives/client': {},
 }
 runInNewContext(readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-sidebar/client'), 'utf8'), {
   window: { __ModuleLoader__: { load(registration: { factory(require: (id: string) => unknown): typeof nativeSidebar }) {
@@ -56,8 +57,9 @@ class TrackedNativeWorkspace extends Service {
 }
 
 class TestSlots extends Service {
-  constructor(ctx: Context, readonly core: slots.SlotCore) { super(ctx, 'slots') }
+  constructor(ctx: Context, readonly core: import('@deepseek-ai/dsh-client-ui-slots/client').SlotCore) { super(ctx, 'slots') }
   register(options: unknown, component: unknown) { return this.ctx.effect(() => this.core.register(options as never, component as never)) }
+  registerFactory(options: unknown, component: unknown) { return this.ctx.effect(() => this.core.registerFactory(options as never, component as never)) }
   inject(key: string, install: () => () => void) { if (this.core.specDynamic(key)) return this.ctx.effect(install) }
   subscribe(key: string, listener: () => void) { return this.core.subscribe(key, listener) }
   entries(key: string) { return this.core.entries(key) }
@@ -123,7 +125,7 @@ function loadRoot(overrides: Record<string, unknown> = {}, globals: Record<strin
   }).code
   const root = { exports: {} as typeof import('../src/client/index.js') }
   const imports: Record<string, unknown> = {
-    react: React, 'react/jsx-runtime': jsx, './snapshot-store.js': ownedStores,
+    react: React, 'react/jsx-runtime': jsx, './snapshot-store.js': ownedStores, './native-services.js': services,
     './ConnectionsIcon.js': { ConnectionsIcon: () => null },
     './ui/index.js': { ownedModalClose() {} },
     './rpc.js': { mountRpc: async () => {}, createApi: () => ({}) },
@@ -154,6 +156,15 @@ function settingsMarkup(f: ReturnType<typeof fixture>) {
   assert.ok(section, 'Connections diagnostics remain reachable from native Settings')
   return renderToStaticMarkup(React.createElement(section.component as React.ComponentType))
 }
+
+test('associated service names follow each Host Cordis version', () => {
+  for (const name of ['account', 'settings', 'connections'] as const) {
+    assert.equal(services.remoteService(name, '0.4.0-alpha.1'), 'remote:' + name)
+    for (const legacy of ['0.2.1-rc.5', '0.3.0-rc.5', undefined]) {
+      assert.equal(services.remoteService(name, legacy), 'remote.' + name)
+    }
+  }
+})
 
 test('the bundle patch neither disables nor redeploys the native sidebar', () => {
   const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')

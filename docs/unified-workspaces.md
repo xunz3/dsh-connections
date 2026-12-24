@@ -1,6 +1,6 @@
 # Unified Workspaces
 
-Connections supplies one local navigation surface for workspaces owned by different Harness Hosts. Local runtime admission follows the [compatibility range](harness-compatibility.md), with reviewed remote rc.2/rc.3/rc.5 content. No Harness source fork is required. Remaining capabilities are listed in the [roadmap](roadmap.md).
+Connections supplies one local navigation surface for workspaces owned by different Harness Hosts. Local runtime admission follows the [compatibility range](harness-compatibility.md), with separate remote content checks for each supported version. No Harness source fork is required. Remaining capabilities are listed in the [roadmap](roadmap.md).
 
 ## Interaction
 
@@ -11,6 +11,8 @@ The existing sidebar contains local and connected remote workspaces together. Re
 Selecting a session changes the central content through its owning Host's native navigation. Source-labelled list actions and the New Session keyboard command follow the selected source. The independently deployed native brand/New Session button retains local semantics and returns to this computer; Connections does not replace its injected service. Remote content and files remain native documents in the main area. Selecting a local row closes only the remote view, leaving its Host and tasks running.
 
 Add workspace selects the computer and then delegates to that computer's native directory flow. Connection configuration stays in Settings → Connections. The plugin does not create local workspace placeholders for remote paths or copy remote sessions and logs into local storage. Catalogs are temporary presentation data. The browser saves source-qualified selection, view options and manual positions by ID.
+
+For a 0.4 workspace, the Host resolves the main folder through its default environment and advertises the optional `folderEditor` capability. The catalog contains the main path only. The **Edit workspace…** action passes the workspace ID to the owning Host’s native `uiWorkspace.editProject` dialog. The editor reads and updates the folder set on that Host. Opening the editor on this computer leaves a visible SSH session in place. Older Hosts keep the inline Rename action.
 
 View options group sessions by workspace, by the nearest registered parent directory on the same Host, or in one cross-Host list. Last updated sorts sessions before pagination with pins first. Drag sessions within a group or the flat list to switch to manual order. Pinned and unpinned rows have separate positions. Dragging is disabled during search and for blank or archived sessions. It never moves a session to another Host. The archive filter can hide, include or isolate archived sessions. Pinned only remains available as a fourth filter.
 

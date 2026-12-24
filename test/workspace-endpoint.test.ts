@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { Context } from '@deepseek-ai/cordis'
-import { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
+import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import { WorkspaceEndpoint, installWorkspaceEndpoint } from '../src/host/workspace-endpoint.js'
 import type { WorkspaceEndpointHandle, WorkspaceEndpointServices } from '../src/host/workspace-endpoint.js'
 import {
@@ -90,7 +90,8 @@ test('registration uses native exact-route owner authorization and withdraws on 
   const ctx = new Context()
   const { services, calls } = nativeServices()
   const provider = ctx.plugin(child => {
-    new HostConnectionService(child, [], {} as never)
+    new ConnectionAuthentication(child)
+    child.inject(['connection:authentication'], scope => { new HostConnectionService(scope, []) })
     for (const [name, service] of Object.entries(services)) child.provide(name as never, service as never)
   })
   await provider
@@ -119,6 +120,38 @@ test('registration uses native exact-route owner authorization and withdraws on 
     assert.equal((await shared.fetch(request({ op: 'catalog', protocol: WORKSPACE_PROTOCOL }), connection.browserPeer)).status, 404)
     failure(await endpoint.handle({ op: 'catalog', protocol: WORKSPACE_PROTOCOL }, new AbortController().signal), 'UNAVAILABLE')
   } finally { await plugin.dispose(); await provider.dispose() }
+})
+
+test('environment-backed workspaces expose the current main folder and editor, never other resources', async () => {
+  const { services, row } = nativeServices()
+  let main = '/remote/main'
+  const other = '/remote/private'
+  services.workspaceRegistry.list = () => [row.id, 'same-folder'].map(id => ({
+    ...row, id, defaultEnvironmentId: 'env-' + id, resources: [{ path: other }],
+  }))
+  const registry = services.workspaceRegistry
+  services.workspaceRegistry = {
+    ...registry,
+    environments: { mainDirectory(id) {
+      assert.ok(['env-workspace-1', 'env-same-folder'].includes(id))
+      return main
+    } },
+  }
+  const endpoint = new WorkspaceEndpoint(services)
+  try {
+    const read = () => call(endpoint, { op: 'catalog', protocol: WORKSPACE_PROTOCOL })
+    const first = await read()
+    assert.deepEqual(first.workspaces.map(({ id, path, folderEditor }) => [id, path, folderEditor]),
+      [[row.id, main, true], ['same-folder', main, true]])
+    assert.equal(JSON.stringify(first).includes(other), false)
+    assert.equal(JSON.stringify(first).includes('env-workspace'), false)
+    main = '/remote/changed'
+    const next = await read()
+    assert.notEqual(next.revision, first.revision)
+    assert.equal(next.workspaces[0].path, main)
+    services.workspaceRegistry = registry
+    failure(await endpoint.handle({ op: 'catalog', protocol: WORKSPACE_PROTOCOL }, new AbortController().signal), 'UNAVAILABLE')
+  } finally { endpoint.dispose() }
 })
 
 test('catalog rows are projections of native ownership and expose no native payloads', async () => {

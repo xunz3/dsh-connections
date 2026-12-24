@@ -15,8 +15,8 @@ adapter boundaries.
 | Schemastery 3.18.5 | Runtime configuration and Standard Schema validation |
 | glob 13.0.6 | Expand Include file patterns with brace, extglob and recursive globstar expansion disabled |
 | Node >=22.12 locally | Child processes, sockets, native HTTP checks and validation |
-| Remote Linux, Node 22.19+ or >=24, npm, systemd, flock, tar | Native Harness installation, persistent user service, maintenance locking and rollback snapshot |
-| Cordis 4.0.5; Harness credentials and Typert 0.2.1-rc.5 | Plugin lifecycle, existing private records and authenticated owner RPC |
+| Remote Linux, [compatible Node](harness-compatibility.md#supported-versions), npm, systemd, flock, tar | Native Harness installation, persistent user service, maintenance locking and rollback snapshot |
+| Cordis 4.2.2-alpha.3, Harness credentials and Typert 0.4.0-alpha.1 (SDK) | Plugin lifecycle, existing private records and authenticated owner RPC |
 | Harness api-remotes, settings, slots, renderer, locale, workspace, layout | Existing client services and extension points; build-time dependencies |
 | Harness sidebar-browser bridge types | Desktop guest lease and isolation; no Electron runtime dependency |
 | React 18, TypeScript 5.9, esbuild, tsx, Playwright | Compilation and transport, lifecycle and UI verification |

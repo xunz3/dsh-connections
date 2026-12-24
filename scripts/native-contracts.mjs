@@ -14,7 +14,7 @@ const grouped = {
 
 /** Check the native registrations the remote adapter selects by ID. */
 export function assertNativeSettingsSlots(sources, version = '0.2.1-rc.5') {
-  const registrations = version === '0.3.0-rc.4' ? grouped : expected
+  const registrations = version.startsWith('0.2.') ? expected : grouped
   for (const [name, [slot, id]] of Object.entries(registrations)) {
     const source = sources[name]
     if (typeof source !== 'string') throw new Error(`Missing native Settings input: ${name}`)
@@ -46,7 +46,11 @@ export function assertNativeSettingsSlots(sources, version = '0.2.1-rc.5') {
   }
 }
 
-export const nativeSettingsPackages = Object.keys(expected)
+export const nativeSettingsPackages = {
+  models: '@deepseek-ai/dsh-client-ui-settings-models',
+  permission: '@deepseek-ai/dsh-client-ui-permission-presets',
+  'session-log': '@deepseek-ai/dsh-client-ui-settings-session-log',
+}
 
 // The published barrel also initializes Markdown, syntax highlighting and CSS.
 // Keep only self-contained SVG components and the pure clock formatter. Bundle
@@ -60,7 +64,7 @@ export function workspacePrimitives(source) {
     const name = node.declarationList.declarations[0].name.getText(file)
     if (/^\w+(Artwork|Regular)$/.test(name)) declarations.set(name, node)
   }
-  const names = ['WorkspaceTreeOutline', 'FlatListOutline', 'ChevronsUpDownOutline', 'ClockOutline',
+  const names = ['WarningOutline', 'ChevronDownOutline', 'WorkspaceTreeOutline', 'FlatListOutline', 'ChevronsUpDownOutline', 'ClockOutline',
     'ArchiveOffOutline', 'QueueOutline', 'ArchiveCheckOutline', 'ArchiveOutline', 'UnarchiveOutline', 'PinOutline', 'PinFill', 'FolderClose', 'FolderOpen',
     'CheckCircleOutline', 'GlobeOutline', 'CheckOutline', 'ChevronRightOutline', 'ChevronLeftOutline', 'CloseFill', 'RefreshOutline', 'TriangleRightFill', 'SearchOutline', 'SlidersTwoOutline', 'ProjectAddOutline', 'NewChatOutline', 'CloseOutline', 'EllipsisOutline']
   const read = name => {

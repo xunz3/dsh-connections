@@ -1,13 +1,13 @@
 dsh-connections includes adapted portions and control behavior of DeepSeek Harness:
 
-  @deepseek-ai/dsh-client-ui-settings 0.2.1-rc.2 / 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.5 / 0.3.0-rc.4
+  @deepseek-ai/dsh-client-ui-settings 0.2.1-rc.2 / 0.2.1-rc.3 / 0.2.1-rc.5 / 0.2.2-rc.5 / 0.3.0-rc.4 / 0.3.0-rc.5 / 0.4.0-alpha.1
     Remote settings bootstrap; the ConfigForms accessor projects local interface
     preferences before native consumers activate. The snapshot-store dependency
     is explicitly supplied by Connections, not imported from a Client package.
 
   @deepseek-ai/dsh-client-ui-primitives 0.2.1-rc.5
-    Both clients bundle selected Regular icons. The workspace list also
-    uses relativeTime. The plugin adapts modal focus and IME handling.
+    Both clients bundle selected Regular icons, including WarningOutline
+    and ChevronDownOutline. The workspace list also uses relativeTime. The plugin adapts modal focus and IME handling.
 
 Copyright (c) 2026 DeepSeek. These adapted portions are licensed under the MIT
 License. The original control license is included as dist/native-ui.LICENSE in
@@ -25,12 +25,13 @@ explicit compatibility boundaries. These records do not grant compatibility with
 future Harness versions; the remaining constructor/shortcut seams need review
 when their upstream inputs change.
 
-  @deepseek-ai/dsh-client-ui-primitives 0.3.0-rc.4
+  @deepseek-ai/dsh-client-ui-primitives 0.4.0-alpha.1
     The local and embedded clients bundle selected controls and CSS Modules,
     including Button, Input, Checkbox, Switch, Menu, Tooltip, StateDot, Toast,
-    AnimatedRows, useRowDragPreview, MarqueeText, useHoverMarquee and Modal
-    styling under the same MIT license in dist/native-ui.LICENSE.
-    https://github.com/deepseek-ai/deepseek-harness/tree/v0.3.0-rc.4
+    AnimatedRows, useRowDragPreview, MarqueeText, useHoverMarquee, FailureNotice,
+    useRetryNotice and Modal styling under the same MIT license in
+    dist/native-ui.LICENSE.
+    https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.4.0-alpha.1
 
 The controls also bundle clsx.
 MIT License

@@ -42,6 +42,8 @@ const api: ConnectionsApi = {
     document.documentElement.dataset.activeLists = String(++activeLists)
     try {
       if (query.get('poll') === 'slow' && request > 1) await delay(800)
+      if (query.get('poll') === 'retry' && request === 1) throw new Error('Initial load failed')
+      if (query.get('poll') === 'retry' && request === 2) await delay(800)
       if (query.get('poll') === 'error' && request === 2) throw new Error('Refresh failed')
       return snapshot
     } finally {

@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url'
 export const inlineArtwork = {
   name: 'inline-artwork',
   setup(build) {
-    build.onResolve({ filter: /^\.\/icons\/index\.tsx$/ }, () => ({
-      path: fileURLToPath(import.meta.resolve('@deepseek-ai/dsh-client-ui-primitives')),
+    build.onResolve({ filter: /^(@deepseek-ai\/dsh-client-ui-primitives|\.\/icons\/index\.tsx)$/ }, () => ({
+      path: fileURLToPath(import.meta.resolve('native-artwork-021')),
     }))
   },
 }

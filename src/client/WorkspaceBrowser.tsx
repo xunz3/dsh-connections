@@ -363,7 +363,9 @@ function WorkspaceRow({ row, source, state, vm, t, now, chinese, navigation }: R
             disabled={busy || !connected} onClick={() => void vm.newSession(source.id, workspace.id)}><IconNewChatOutlineRegular size={14} /></button></Hint>
           <Actions label={`${t('actions')}: ${title}`} disabled={busy || !connected} authority={source.id === 'local' ? undefined : source.info?.transportId} tabIndex={tabIndex} items={[
             { id: 'new', label: t('newChat'), run: () => void vm.newSession(source.id, workspace.id) },
-            { id: 'rename', label: t('rename'), run: () => vm.edit(key) },
+            workspace.folderEditor && vm.hasWorkspaceEditor
+              ? { id: 'edit', label: t('editWorkspace'), run: () => void vm.editWorkspace(source.id, workspace.id) }
+              : { id: 'rename', label: t('rename'), run: () => vm.edit(key) },
             { id: 'forget', label: t('forget'), run: () => vm.confirmForget(key) },
           ]} />
         </div></div>

@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ConfigForm, ConfigFormSnapshot, ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { LocalPresentation } from '../shared/view-surface-protocol.js'
@@ -40,7 +40,7 @@ function readOnlyForm<T extends object>() {
 }
 export type NativeSettingsAdapter = (Native: typeof ConfigForms) => typeof ConfigForms
 /**
- * rc.5 exposes no form override registration and its root Client entries activate
+ * The reviewed Hosts expose no form override registration. Root Client entries activate
  * concurrently; Host isolate options do not cross the Client graph. Keep this
  * one build-checked constructor boundary until a real public composition seam
  * exists. Never monkeypatch cached native forms or synthesize mirror revisions.

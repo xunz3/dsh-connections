@@ -23,9 +23,13 @@ const catalog = (remote: boolean): WorkspaceCatalogPage => ({
 })
 let pendingLease: (() => void) | undefined
 let popup: (() => void) | undefined
+let failNextList = false
 const api = {
   async reconnect() { return api.connect() },
-  async list() { return [{ ...row }] },
+  async list() {
+    if (failNextList) { failNextList = false; throw new Error('List unavailable') }
+    return [{ ...row }]
+  },
   async connect() { row.phase = 'connected'; row.localPort = 43188; row.transportId = crypto.randomUUID(); return { ...row } },
   async open() { calls.opens++; return { url: 'http://127.0.0.1:43188/?token=fixture-workspace-private-credential' } },
   async workspace<R extends WorkspaceRequest>(sourceId: string, request: R): Promise<WorkspaceResultMap[R['op']]> {
@@ -93,7 +97,7 @@ function App() {
   return <><style>{`main#root{display:flex;max-width:none;margin:0;padding:0;height:100dvh}aside{width:266px;flex:none;background:#f8f9fa;padding-top:20px}.workspace-main{display:flex;min-width:0;flex:1;position:relative}.local-content{padding:36px}`}</style>
     <aside><WorkspaceBrowser sources={sources} selected={selected} onOpenSession={(id, sessionId) => controller.navigate(id, { kind: 'session', id: sessionId })} onOpenWorkspace={(id, workspaceId) => controller.navigate(id, { kind: 'workspace', id: workspaceId })}
       onNewSession={(id, workspaceId) => controller.navigate(id, { kind: 'newSession', id: workspaceId })}
-      onAddWorkspace={() => setOpen(true)} onReconnect={id => controller.retry(id)}
+      onAddWorkspace={() => { failNextList = query.has('listfail'); setOpen(true) }} onReconnect={id => controller.retry(id)}
       onRenameWorkspace={(id, workspaceId, title) => controller.mutate(id, { op: 'renameWorkspace', id: workspaceId, title }, sources.find(source => source.id === id)?.info?.transportId)}
       onForgetWorkspace={(id, workspaceId) => controller.mutate(id, { op: 'forgetWorkspace', id: workspaceId }, sources.find(source => source.id === id)?.info?.transportId)}
       onRenameSession={(id, sessionId, title) => controller.mutate(id, { op: 'renameSession', id: sessionId, title }, sources.find(source => source.id === id)?.info?.transportId)}

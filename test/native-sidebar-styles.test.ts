@@ -6,7 +6,8 @@ import { runInNewContext } from 'node:vm'
 import { Context } from '@deepseek-ai/cordis'
 import { Loader } from '@deepseek-ai/cordis-plugin-loader'
 import * as stores from '@deepseek-ai/dsh-client-store'
-import * as slots from '@deepseek-ai/dsh-client-ui-slots'
+import { renderClientModule } from './render-client.js'
+import { slots } from './native-slots.js'
 import type { ClientBundleRegistration, ClientModuleLoaderTarget, WebBootGraph } from '@deepseek-ai/dsh-client-modules/client'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
@@ -18,30 +19,27 @@ const modulesId = '@deepseek-ai/dsh-client-modules'
 const nativeSource = readFileSync(require.resolve(`${nativeId}/client`), 'utf8')
 const moduleSource = readFileSync(require.resolve(`${modulesId}/client`), 'utf8')
 
-// A style-only document: module ownership needs real tag identity and selectors,
-// while layout and component rendering are covered by the native browser suite.
+// Exercise the published renderer's stylesheet lifecycle on a small document.
 class StyleTag {
-  dataset: Record<string, string> = {}
+  attributes = new Map<string, string>()
   textContent = ''
   constructor(private document: StyleDocument) {}
-  getAttribute(name: string) { return this.dataset[name === 'data-plugin-css' ? 'pluginCss' : 'plugin'] ?? null }
-  setAttribute(name: string, value: string) { this.dataset[name === 'data-plugin-css' ? 'pluginCss' : 'plugin'] = value }
-  remove() { this.document.tags.delete(this) }
+  setAttribute(name: string, value: string) { this.attributes.set(name, value) }
+  remove() {
+    const index = this.document.childNodes.indexOf(this)
+    if (index >= 0) this.document.childNodes.splice(index, 1)
+  }
 }
 
 class StyleDocument {
-  tags = new Set<StyleTag>()
-  head = { appendChild: (tag: StyleTag) => { this.tags.add(tag) } }
+  ownerDocument = this
+  childNodes: StyleTag[] = []
   createElement(name: string) { assert.equal(name, 'style'); return new StyleTag(this) }
-  querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null }
-  querySelectorAll(selector: string) {
-    if (selector === 'style[data-plugin]') return [...this.tags].filter(tag => tag.dataset.plugin !== undefined)
-    if (selector === 'style:not([data-plugin])') return [...this.tags].filter(tag => tag.dataset.plugin === undefined)
-    const match = /^style\[(data-plugin(?:-css)?)=(".*")\]$/.exec(selector)
-    assert.ok(match, `Unexpected style selector: ${selector}`)
-    return [...this.tags].filter(tag => tag.getAttribute(match[1]) === JSON.parse(match[2]))
+  insertBefore(tag: StyleTag, anchor: StyleTag | null) {
+    tag.remove()
+    this.childNodes.splice(anchor ? this.childNodes.indexOf(anchor) : this.childNodes.length, 0, tag)
   }
-  owned(id: string) { return [...this.tags].filter(tag => tag.dataset.plugin === id) }
+  owned(id: string) { return this.childNodes.filter(tag => tag.attributes.get('data-plugin') === id) }
 }
 
 function graph(ids: string[], rev = 'one'): WebBootGraph {
@@ -55,35 +53,39 @@ function graph(ids: string[], rev = 'one'): WebBootGraph {
 async function fixture() {
   const document = new StyleDocument()
   let moduleExports!: typeof import('@deepseek-ai/dsh-client-modules/client')
-  runInNewContext(moduleSource, { document, console, window: { __ModuleLoader__: { load(registration: ClientBundleRegistration) {
+  runInNewContext(moduleSource, { document, console, structuredClone, window: { __ModuleLoader__: { load(registration: ClientBundleRegistration) {
     moduleExports = registration.factory(require as never) as typeof moduleExports
   } } } })
   const target = { mode: 'queue', pendingQueue: [], load() { throw new Error('Module system not initialized') } } as unknown as ClientModuleLoaderTarget
-  const staticModules = {
-    '@deepseek-ai/dsh-client-store': stores, '@deepseek-ai/dsh-client-ui-slots': slots,
-    react: React, 'react/jsx-runtime': jsx, '@deepseek-ai/dsh-client-ui-primitives': {},
-  }
+  const staticModules = Object.entries({
+    '@deepseek-ai/dsh-client-store': stores, '@deepseek-ai/dsh-client-ui-slots/client': slots,
+    react: React, 'react/jsx-runtime': jsx, '@deepseek-ai/dsh-client-ui-primitives/client': {},
+  }).map(([id, exports]) => ({ id, factory: () => exports }))
   const boot = graph([nativeId])
   const modules = new moduleExports.ClientModuleSystem({
     manifest: moduleExports.parseBootManifest(boot), staticModules, registrationTarget: target,
     bootstrapModule: { id: modulesId, exports: moduleExports },
     async loadBundle(url) {
       const id = url.includes(ownerId) ? ownerId : nativeId
-      let nativeFactory!: ClientBundleRegistration['factory']
+      let native!: ClientBundleRegistration
       if (id === nativeId) {
         runInNewContext(nativeSource, { document, window: { __ModuleLoader__: { load(registration: ClientBundleRegistration) {
-          nativeFactory = registration.factory
+          native = registration
         } } } })
       } else {
         // Connections owns its own contribution only. It never materializes a
         // second native factory or claims the native provider's CSS ownership.
-        nativeFactory = () => ({ apply() {} })
+        native = { id, factory: () => ({ apply() {} }) }
       }
-      // Execute the published factory's real CSS side effects. A no-op plugin
-      // isolates stylesheet lifecycle from the separately tested sidebar seats.
-      target.load({ id, factory(require) { nativeFactory(require); return { apply() {} } } })
+      // Keep the real factory and metadata, isolating CSS from sidebar services.
+      target.load({ ...native, factory(require) { native.factory(require); return { apply() {} } } })
     },
   })
+  const { DocumentStyles } = await renderClientModule<{
+    DocumentStyles: new (container: StyleDocument, source: typeof modules) => { mount(): void; dispose(): void }
+  }>(require.resolve('@deepseek-ai/dsh-client-ui-renderer/src/client/styles/document-styles.ts'))
+  const styles = new DocumentStyles(document, modules)
+  styles.mount()
   const ctx = new Context()
   await ctx.plugin(Loader)
   ctx.loader.internal = modules as never
@@ -94,7 +96,7 @@ async function fixture() {
       await modules.entries.sync(graph(ids, rev))
       assert.deepEqual([...modules.entries.state.getSnapshot().failures], [])
     },
-    async dispose() { await ctx.fiber.dispose() },
+    async dispose() { styles.dispose(); await ctx.fiber.dispose() },
   }
 }
 

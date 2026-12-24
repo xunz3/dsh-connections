@@ -17,7 +17,7 @@ export function isContentCommand(id: string): boolean {
 const routedCommand = (id: string) => isContentCommand(id) || id === 'settings.open'
 
 /**
- * rc.5 has no public resolver middleware. Keep this as one explicitly private,
+ * The reviewed Hosts expose no public resolver middleware. Keep this as one explicitly private,
  * exact-version-checked compatibility boundary, not a replacement provider or a
  * claim that register() is middleware. The registry retains commands by identity
  * in menu and binding tables. Only content/Settings resolvers are adapted;

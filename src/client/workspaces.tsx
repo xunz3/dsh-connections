@@ -1,4 +1,4 @@
-import { Button, Input } from './native-controls.js'
+import { Button, Input, FailureNotice, useRetryNotice } from './native-controls.js'
 import { UiStyles } from './ui/UiStyles.js'
 import { localSurface } from './local-surface.js'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { DirectoryFlowOwnerProps } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
-import type { PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -33,6 +33,7 @@ const en = {
   choose: 'Open a project', searchHosts: 'Search computers', computer: 'This computer',
   hint: 'Choose the computer where your project lives.', empty: 'Add an SSH connection in Settings → Connections.',
   loading: 'Loading connections…', cancel: 'Cancel', back: 'Return to this computer',
+  listFailed: 'Could not load saved connections.', retryList: 'Retry',
   connecting: 'Connecting to remote Harness…', retry: 'Reconnect', failed: 'Unable to open this connection. Check its status in Connections and try again.',
   opening: 'Opening workspace…', timeout: 'The remote workspace did not finish loading through SSH. Check the connection and retry.',
   unavailable: 'Open Harness in a local HTTP browser to use remote workspaces. Use the native Desktop app or a local HTTP browser.',
@@ -46,6 +47,7 @@ const en = {
 const zh: Record<keyof typeof en, string> = {
   choose: '打开项目', searchHosts: '搜索电脑', computer: '这台电脑', hint: '选择项目所在的电脑。',
   empty: '请先在「设置 → 连接」中添加 SSH 连接。', loading: '正在读取连接…', cancel: '取消', back: '返回这台电脑',
+  listFailed: '无法读取已保存的连接。', retryList: '重试',
   connecting: '正在连接远端 Harness…', retry: '重新连接', failed: '无法打开此连接。请在「连接」中检查状态后重试。',
   opening: '正在打开工作区…', timeout: '远端工作区未能通过 SSH 完成加载，请检查连接后重试。',
   unavailable: '请通过本机 HTTP 浏览器打开 Harness 使用远端工作区。也可以使用原生桌面应用。',
@@ -62,7 +64,7 @@ const useLegacySectionScroller = () => ({ bindScrollerRef: undefined })
 type PickerSlot = 'conversation.hero.workspace.directoryFlow' | 'sidebar.workspaces.directoryFlow'
 type LocalSlot = 'connections.local.heroDirectoryFlow' | 'connections.local.sidebarDirectoryFlow'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'connections.workspace': keyof typeof en }
   interface SlotMap {
     'connections.local.heroDirectoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
@@ -82,14 +84,19 @@ export function HostChooser({ owner, controller, t, renderLocal }: {
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<ConnectionView[]>()
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const notice = useRetryNotice(failed ? t('listFailed') : undefined, rows === undefined && !failed && owner.open, () => {
+    setFailed(false)
+    setAttempt(value => value + 1)
+  })
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
+    setRows(undefined); setFailed(false)
     if (!owner.open) { setLocal(false); setQuery(''); return }
     let alive = true
-    setRows(undefined); setFailed(false)
     void controller.api.list().then(rows => { if (alive) setRows(rows) }, () => { if (alive) setFailed(true) })
     return () => { alive = false }
-  }, [owner.open, controller])
+  }, [owner.open, controller, attempt])
   useEffect(() => {
     if (owner.open && !local) dialog.current?.showModal()
     else dialog.current?.close()
@@ -101,7 +108,9 @@ export function HostChooser({ owner, controller, t, renderLocal }: {
     <h2>{t('choose')}</h2><p>{t('hint')}</p>
     {(rows?.length ?? 0) > 8 && <Input className="dc-host-search" type="search" aria-label={t('searchHosts')} placeholder={t('searchHosts')} value={query} onChange={event => setQuery(event.target.value)} />}
     <Button variant="outline" className="dc-host-choice" disabled={owner.busy} onClick={() => setLocal(true)}><strong>{t('computer')}</strong></Button>
-    {failed ? <p role="alert">{t('failed')}</p> : rows === undefined ? <p role="status">{t('loading')}</p> : rows.length === 0 ? <p>{t('empty')}</p> : rows.filter(row => `${row.name} ${row.target}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(row =>
+    {notice.message !== undefined
+      ? <FailureNotice {...notice} message={notice.message} retryLabel={t('retryList')} retryDisabled={owner.busy} />
+      : rows === undefined ? <p role="status">{t('loading')}</p> : rows.length === 0 ? <p>{t('empty')}</p> : rows.filter(row => `${row.name} ${row.target}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map(row =>
       <Button variant="outline" key={row.id} className="dc-host-choice" disabled={owner.busy} onClick={() => { owner.onCancel(); void controller.pick(row.id) }}><strong>{row.name}</strong>{row.target !== row.name && <span>{row.target}</span>}</Button>)}
     <div className="dc-workspace-chooser-actions"><Button variant="outline" onClick={owner.onCancel}>{t('cancel')}</Button></div>
   </dialog>
@@ -240,6 +249,11 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
             onOpenWorkspace={(id, workspaceId) => controller.navigate(id, { kind: 'workspace', id: workspaceId })}
             onNewSession={(id, workspaceId) => controller.navigate(id, { kind: 'newSession', id: workspaceId })}
             onAddWorkspace={() => { setError(false); setOpen(true) }} onReconnect={id => controller.retry(id)}
+            onEditWorkspace={(id, workspaceId) => {
+              // Local editing is an overlay and must not cancel an active SSH session.
+              if (id === 'local') return ctx.uiWorkspace.editProject(workspaceId as Parameters<typeof ctx.uiWorkspace.editProject>[0])
+              return controller.navigate(id, { kind: 'editWorkspace', id: workspaceId })
+            }}
             onRenameWorkspace={(id, workspaceId, title) => mutate(id, { op: 'renameWorkspace', id: workspaceId, title })}
             onForgetWorkspace={(id, workspaceId) => mutate(id, { op: 'forgetWorkspace', id: workspaceId })}
             onRenameSession={(id, sessionId, title) => mutate(id, { op: 'renameSession', id: sessionId, title })}
@@ -398,6 +412,10 @@ export function installWorkspaces(ctx: Context, api: ConnectionsApi & WorkspaceA
       // intent conservatively; it never intercepts or reroutes the input.
       const startup = new AbortController()
       const cancelColdRestore = (event: Event) => {
+        // The preview notice makes the root inert, but the Account prompt
+        // uses a modal portal without inert. Neither dismissal selects a chat.
+        if (document.getElementById('root')?.inert) return
+        if (event.target instanceof Element && event.target.closest('[role="dialog"][aria-modal="true"]')) return
         if (event.isTrusted && ctx.uiSession.adapter.current.getSnapshot().key === undefined
           && !controller.getSnapshot() && controller.hasNavigationIntent()) controller.close()
       }

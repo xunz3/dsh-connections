@@ -18,6 +18,8 @@ export interface WorkspaceCatalogWorkspace {
   path: string
   title: string
   sessionIds: string[]
+  /** Optional Host capability. Folder paths and edits stay in the owning native document. */
+  folderEditor?: true
 }
 export interface WorkspaceCatalogSession {
   id: string
@@ -43,7 +45,7 @@ export interface WorkspaceCatalogPage extends WorkspaceCatalog {
   nextCursor?: string
 }
 export type WorkspaceNavigationTarget =
-  | { kind: 'session' | 'workspace'; id: string }
+  | { kind: 'session' | 'workspace' | 'editWorkspace'; id: string }
   | { kind: 'newSession'; id?: string }
   | { kind: 'pick' | 'settings' | 'plugins' }
 export interface WorkspaceViewIntent {
@@ -198,7 +200,7 @@ export function parseWorkspaceTarget(value: unknown): WorkspaceNavigationTarget 
     keys(target, ['kind', 'id'])
     return { kind: 'newSession', ...(target.id === undefined ? {} : { id: parseWorkspaceId(target.id) }) }
   }
-  if (target.kind !== 'session' && target.kind !== 'workspace') throw new TypeError(WORKSPACE_ERRORS.BAD_REQUEST)
+  if (target.kind !== 'session' && target.kind !== 'workspace' && target.kind !== 'editWorkspace') throw new TypeError(WORKSPACE_ERRORS.BAD_REQUEST)
   keys(target, ['kind', 'id'])
   return { kind: target.kind, id: parseWorkspaceId(target.id) }
 }
@@ -279,7 +281,10 @@ function array<T>(value: unknown, parse: (value: unknown) => T, max = 20_000): T
 }
 function workspace(value: unknown): WorkspaceCatalogWorkspace {
   const row = object(value)
-  return { id: parseWorkspaceId(row.id), path: filesystemPath(row.path), title: text(row.title, 512, true), sessionIds: array(row.sessionIds, parseWorkspaceId) }
+  return {
+    id: parseWorkspaceId(row.id), path: filesystemPath(row.path), title: text(row.title, 512, true),
+    sessionIds: array(row.sessionIds, parseWorkspaceId), ...(row.folderEditor === true ? { folderEditor: true } : {}),
+  }
 }
 export function parseWorkspaceCatalog(value: unknown): WorkspaceCatalog {
   const catalog = object(value)

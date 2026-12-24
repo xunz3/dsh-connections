@@ -6,14 +6,12 @@ import { createViewSurfaceClient } from './view-surface.js'
 import { createLocalSettingsAdapter, installLocalThemeTokens } from './local-presentation.js'
 import { createLoginHost } from './login-host.js'
 import { nativeSettingsContent } from './native-content.js'
+import { bootVersion, remoteService } from './native-services.js'
 import { installAccountLoginSlots } from './settings-native/account-slots.js'
-
-// Runtime release admission remains separate from plugin-owned protocol checks.
-const bootVersion = (globalThis as typeof globalThis & { __DSH_BOOT__?: { release?: { version?: string } } }).__DSH_BOOT__?.release?.version
 
 // Supply accepted presentation before ConfigForms is published: native consumers
 // otherwise cache and subscribe before a runtime form wrapper can safely adapt it.
-export const inject = ['slots', 'remote', 'remote.settings']
+export const inject = ['slots', 'remote', remoteService('settings')]
 export async function apply(ctx: Context): Promise<void> {
   // The shell can render while the parent is still authenticating the view.
   // Keep a root registered until the presentation-backed services take over.

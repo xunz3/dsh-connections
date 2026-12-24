@@ -1,4 +1,4 @@
-import { Checkbox, Input, Button } from './native-controls.js'
+import { Checkbox, Input, Button, FailureNotice, useRetryNotice } from './native-controls.js'
 import { useEffect, useRef, useState } from 'react'
 import { IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConnectionsApi, ConnectionView, SaveConnection } from '../shared/types.js'
@@ -38,6 +38,7 @@ export function AddConnectionDialog({ api, rows, t, onAdded, onClose }: {
     lifetime.current++; setSaving(false); submitting.current = false; setErrors({}); void refresh()
     return () => { lifetime.current++; discovery.current++ }
   }, [api])
+  const notice = useRetryNotice(failed ? t('hostsFailed') : undefined, loading, () => { void refresh() })
   const candidates = hosts.filter(host => !added.current.has(host) && !rows.some(row => row.target === host))
   const visible = candidates.filter(host => host.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
   const selection = selected.filter(host => candidates.includes(host))
@@ -65,13 +66,15 @@ export function AddConnectionDialog({ api, rows, t, onAdded, onClose }: {
     {draft ? <ConnectionForm api={api} draft={draft} saving={saving} t={t} onChange={setDraft} onSave={() => void save([{ ...draft, autoConnect: true }])} onCancel={() => { setDraft(undefined); setErrors({}) }} /> : <>
       <div className="dc-discovery">
         {(candidates.length > 6 || query.length > 0) && <Input className="dc-search" type="search" aria-label={t('searchHosts')} placeholder={t('searchHosts')} value={query} onChange={event => setQuery(event.target.value)} />}
-        {loading ? <p className="dc-note" role="status">{t('hostsLoading')}</p> : failed ? <p className="dc-error" role="status">{t('hostsFailed')}</p> : !candidates.length ? <div className="dc-picker-empty"><ConnectionsIcon size={28} /><p>{t(hosts.length ? 'allHostsAdded' : 'hostsEmpty')}</p></div> : <ul className="dc-host-choices" aria-label={t('availableHosts')}>
+        {notice.message !== undefined
+          ? <FailureNotice {...notice} message={notice.message} retryLabel={t('retry')} retryAriaLabel={t('refreshHosts')} retryDisabled={saving} />
+          : loading ? <p className="dc-note" role="status">{t('hostsLoading')}</p> : !candidates.length ? <div className="dc-picker-empty"><ConnectionsIcon size={28} /><p>{t(hosts.length ? 'allHostsAdded' : 'hostsEmpty')}</p></div> : <ul className="dc-host-choices" aria-label={t('availableHosts')}>
           {visible.map(host => <li key={host}><Checkbox label={host} disabled={saving} checked={selected.includes(host)} onChange={checked => setSelected(values => checked ? [...values, host] : values.filter(value => value !== host))} />{Object.hasOwn(errors, host) && <p className="dc-error" role="alert">{errors[host]}</p>}</li>)}
           {!visible.length && <li className="dc-note">{t('noHostsMatch')}</li>}
         </ul>}
         <p className="dc-note dc-add-hint">{t('quickAddHint')}</p>
       </div>
-      <div className="dc-dialog-footer"><div className="dc-actions"><button type="button" className="dc-icon-button" disabled={loading || saving} onClick={() => void refresh()} aria-label={t('refreshHosts')} title={t('refreshHosts')}><IconRefreshOutlineRegular size={18} /></button><Button className="dc-native" variant="ghost" disabled={saving} onClick={() => { setDraft({ name: '', target: '', mode: 'managed', autoConnect: true }); setErrors({}) }}>{t('addManually')}</Button></div><Button className="dc-native" variant="primary" disabled={loading || failed || saving || !selection.length} onClick={() => void save(selection.map(target => ({ target, name: target.slice(0, 80), mode: 'managed', autoConnect: true })))}>{t(saving ? 'saving' : 'addSelected')}{selection.length > 0 && ` (${selection.length})`}</Button></div>
+      <div className="dc-dialog-footer"><div className="dc-actions">{notice.message === undefined && <button type="button" className="dc-icon-button" disabled={loading || saving} onClick={() => void refresh()} aria-label={t('refreshHosts')} title={t('refreshHosts')}><IconRefreshOutlineRegular size={18} /></button>}<Button className="dc-native" variant="ghost" disabled={saving} onClick={() => { setDraft({ name: '', target: '', mode: 'managed', autoConnect: true }); setErrors({}) }}>{t('addManually')}</Button></div><Button className="dc-native" variant="primary" disabled={loading || failed || saving || !selection.length} onClick={() => void save(selection.map(target => ({ target, name: target.slice(0, 80), mode: 'managed', autoConnect: true })))}>{t(saving ? 'saving' : 'addSelected')}{selection.length > 0 && ` (${selection.length})`}</Button></div>
     </>}
     {draft && Object.values(errors).map((error, index) => <p key={index} className="dc-error" role="alert">{error}</p>)}
   </ConnectionDialog>

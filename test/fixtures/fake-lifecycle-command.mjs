@@ -63,7 +63,7 @@ if (process.argv[2] === 'plugin') {
   const args = process.argv.slice(2);
   if (args.length !== 6 || args[1] !== '--profile' || args[2] !== 'web' || args[3] !== 'add' || args[4] !== '--save-exact') process.exit(2);
   const digest = createHash('sha256').update(await readFile(args.at(-1))).digest('hex');
-  await appendFile(fixtureDirectory + '/plugin-installs.jsonl', JSON.stringify({ args, digest, home: process.env.DSH_HOME, agents: process.env.DSH_AGENTS_HOME, path: process.env.PATH, inheritedUnrelatedKey: process.env.UNRELATED_API_KEY !== undefined }) + '\\n');
+  await appendFile(fixtureDirectory + '/plugin-installs.jsonl', JSON.stringify({ args, digest, home: process.env.DSH_HOME, agents: process.env.DSH_AGENTS_HOME, path: process.env.PATH, importMethod: process.env.pnpm_config_package_import_method, inheritedUnrelatedKey: process.env.UNRELATED_API_KEY !== undefined }) + '\\n');
   try { await readFile(fixtureDirectory + '/plugin-fail'); process.exit(1); } catch {}
   await writeFile(process.env.DSH_HOME + '/workspace-plugin-installed', digest);
   const installed = process.env.DSH_HOME + '/profiles/web/node_modules/@xunz03/dsh-connections';

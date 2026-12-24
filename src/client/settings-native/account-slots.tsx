@@ -3,8 +3,9 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import { createElement, useEffect, type ComponentType } from 'react'
 import type { AccountSectionInjected, AccountSnapshot } from '@deepseek-ai/dsh-client-ui-settings-account/client'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LoginHost } from '../login-host.js'
+import { remoteService } from '../native-services.js'
 import { Modal, Button } from '../ui/index.js'
 import { AccountLoginPresenter, type AccountLoginState } from './account-login.js'
 
@@ -48,9 +49,9 @@ function Onboarding(props: BridgeProps) {
 }
 /** Public slot delegation only. The native Account plugin stays activated and
  * owns its original operations/subscriptions. We replace just the browser login
- * presenter, because rc.5 has no public popup/clipboard capability injection. */
+ * presenter, because the reviewed Hosts have no public popup/clipboard capability injection. */
 export function installAccountLoginSlots(ctx: Context, host: LoginHost, version: string): void {
-  ctx.inject(['slots', 'remote', 'remote.account', 'theme', 'locale'], scope => {
+  ctx.inject(['slots', 'remote', remoteService('account', version), 'theme', 'locale'], scope => {
     const presenters = new Set<AccountLoginPresenter>()
     const cache = new WeakMap<object, AccountLoginPresenter>()
     const controllers = (operations: AccountSectionInjected) => {

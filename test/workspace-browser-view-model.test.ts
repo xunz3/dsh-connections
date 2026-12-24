@@ -27,6 +27,23 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
+test('only the advertising Host can open its native folder editor', async () => {
+  const current = catalog()
+  current.workspaces[0].folderEditor = true
+  const calls: string[][] = []
+  const onEditWorkspace = (...args: string[]) => { calls.push(args) }
+  const vm = new WorkspaceBrowserViewModel(model({
+    sources: [source('local'), source('remote', { catalog: current })], onEditWorkspace,
+  }))
+  await vm.editWorkspace('local', 'project')
+  await vm.editWorkspace('remote', 'project')
+  vm.update(model({ sources: [source('remote', { phase: 'disconnected', catalog: current })], onEditWorkspace }))
+  await vm.editWorkspace('remote', 'project')
+  vm.update(model({ onEditWorkspace }))
+  await vm.editWorkspace('remote', 'project')
+  assert.deepEqual(calls, [['remote', 'project']])
+})
+
 test('same native IDs remain source-qualified and each pending row deduplicates independently', async () => {
   const calls: unknown[][] = []
   const local = deferred()

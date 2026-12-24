@@ -110,7 +110,7 @@ async function installRemote(metadata) {
     if (digest(await readFile(archivePath)) !== sha256) throw new Error('The fixture archive does not match its content hash.')
   }
   const install = await execute(metadata.node, [metadata.remoteCli ?? metadata.cli, 'plugin', '--profile', 'web', 'add', '--save-exact', archivePath], {
-    cwd: root, env: hostEnvironment(metadata, true),
+    cwd: root, env: { ...hostEnvironment(metadata, true), pnpm_config_package_import_method: 'copy' },
   })
   await writeFile(join(root, 'remote-install.log'), install.stdout + install.stderr, { mode: 0o600 })
   await verifyInstalled(metadata, true)
@@ -186,7 +186,8 @@ if (command === 'start') {
     // an isolated config file instead of reading or modifying ~/.ssh/config.
     await writeFile(join(root, 'bin/ssh'), `#!/bin/sh\nexec /usr/bin/ssh -F ${shellQuote(join(root, 'ssh_config'))} "$@"\n`, { mode: 0o700 })
     const install = await execute(metadata.node, [cli, 'plugin', '--profile', 'web', 'add', packageSource], {
-      cwd: root, env: { ...process.env, DSH_HOME: join(root, 'home'), DSH_AGENTS_HOME: join(root, 'agents'), PATH: `${dirname(metadata.node)}:${process.env.PATH}` },
+      // Parallel installs must not change the ctime of a live Harness client.
+      cwd: root, env: { ...process.env, pnpm_config_package_import_method: 'copy', DSH_HOME: join(root, 'home'), DSH_AGENTS_HOME: join(root, 'agents'), PATH: `${dirname(metadata.node)}:${process.env.PATH}` },
     })
     await writeFile(join(root, 'install.log'), install.stdout + install.stderr, { mode: 0o600 })
     if (metadata.remotePort) await installRemote(metadata)

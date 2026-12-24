@@ -35,8 +35,10 @@ developer-tools visibility. These preferences are read without saving them in
 the remote Host's configuration. Desktop shortcuts remain owned by the local
 native shortcut service.
 
-Model/provider configuration and execution policy continue to belong to the
-computer running the session. The remote **Permissions and privacy** section
+Model/provider configuration and execution policy belong to the computer
+running the session. On 0.4 the native Models page includes **Auxiliary models**
+when the Host provides that setting. Task-specific model choices live in the
+owning Host’s plugin settings. The remote **Permissions and privacy** section
 reuses Harness's original default-permission and Session Log upload controls;
 switching to local General does not copy these choices between computers. A
 remote control appears only when its native feature is available on that Host.

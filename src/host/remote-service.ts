@@ -54,7 +54,7 @@ async function sweepTemporary(root) {
     if (stat.uid !== process.getuid()) fail('ownership');
     if (file) {
       if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) || stat.nlink !== 1) fail('ownership');
-    } else if (!stat.isSymbolicLink() || !/^releases\/0\.[23]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(await fs.readlink(path))) fail('ownership');
+    } else if (!stat.isSymbolicLink() || !/^releases\/0\.[234]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(await fs.readlink(path))) fail('ownership');
     // unlink cannot recurse into directories or follow a symlink's target.
     await fs.unlink(path);
   }
@@ -206,7 +206,7 @@ async function currentRelease(root) {
   if (!stat) return undefined;
   if (!stat.isSymbolicLink() || stat.uid !== process.getuid()) fail('ownership');
   const release = await fs.readlink(path);
-  if (!/^releases\/0\.[23]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(release)) fail('ownership');
+  if (!/^releases\/0\.[234]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(release)) fail('ownership');
   await privatePath(join(root, release), true);
   const metadata = await json(join(root, release, 'release.json'));
   if (metadata.owner !== owner || metadata.version !== release.slice('releases/'.length)) fail('ownership');
@@ -236,8 +236,8 @@ async function stage(context, version) {
     // Harness depends on native packages (including node-pty/koffi) whose
     // reviewed upstream installation requires scripts. Keep their lifecycle,
     // restrict inherited environment, and retain npm's integrity-bearing lock.
-    // npm otherwise installs 0.3 even on an unsupported Node with a warning.
-    const engines = version.startsWith('0.3.') ? ['--engine-strict'] : [];
+    // npm otherwise installs 0.3 and 0.4 even on an unsupported Node with a warning.
+    const engines = !version.startsWith('0.2.') ? ['--engine-strict'] : [];
     await npm(context, ['install', ...engines, '--prefix', staging, '--save-exact', '--package-lock', '--omit=dev', '--no-audit', '--no-fund', '--', '@deepseek-ai/dsh@' + version], { timeout: 600000, log: join(root, 'install.log') });
     const manifest = JSON.parse(await fs.readFile(join(staging, 'node_modules/@deepseek-ai/dsh/package.json'), 'utf8'));
     if (manifest.name !== '@deepseek-ai/dsh' || manifest.version !== version) fail('install');
@@ -391,7 +391,13 @@ async function installWorkspacePluginContents(context, plugin) {
       await npm(context, ['--version'], { timeout: 10000 });
       await npm(context, ['install', '--prefix', installer, '--save-exact', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund', '--', 'pnpm@11.13.1'], { timeout: 600000, log: join(root, 'install.log') });
     }
-    const env = { ...installerEnvironment(), DSH_HOME: join(root, 'home'), DSH_AGENTS_HOME: join(root, 'agents'), PATH: join(installer, 'node_modules/.bin') + ':' + runtimePath(marker.node) };
+    // Harness includes ctime in its client revision. Shared hard links would
+    // reload the live root when another profile installs or repairs this tarball.
+    const env = {
+      ...installerEnvironment(), pnpm_config_package_import_method: 'copy',
+      DSH_HOME: join(root, 'home'), DSH_AGENTS_HOME: join(root, 'agents'),
+      PATH: join(installer, 'node_modules/.bin') + ':' + runtimePath(marker.node),
+    };
     await run(marker.node, [join(root, 'current/node_modules/@deepseek-ai/dsh/lib/bin.js'), 'plugin', '--profile', 'web', 'add', '--save-exact', file], { timeout: 600000, env, log: join(root, 'install.log') });
   }
   if ((await properties(context.unit)).ActiveState === 'active') {
@@ -477,7 +483,7 @@ async function recover(context) {
   if (!await exists(path)) return;
   await requireTools(['tar']);
   const transaction = await json(path);
-  if (!/^0\.[23]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(transaction.previous) || !['stopping', 'snapshot', 'switched'].includes(transaction.phase)) fail('recovery');
+  if (!/^0\.[234]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(transaction.previous) || !['stopping', 'snapshot', 'switched'].includes(transaction.phase)) fail('recovery');
   try {
     await systemctl(['stop', unit]);
     if (transaction.phase !== 'stopping') {
@@ -614,7 +620,7 @@ async function main(encoded) {
   let result;
   try {
     input = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
-    if (!['prepare', 'update'].includes(input.action) || !/^0\.[23]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(input.version) || !/^[0-9a-f-]{36}$/.test(input.operation)) fail('ownership');
+    if (!['prepare', 'update'].includes(input.action) || !/^0\.[234]\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(input.version) || !/^[0-9a-f-]{36}$/.test(input.operation)) fail('ownership');
     result = process.argv[2] === '--worker' ? await worker(input) : await bootstrap(input);
   } catch (error) {
     result = { error: ['unavailable', 'install-tools', 'linger', 'linger-check', 'ownership', 'install', 'runtime', 'version', 'update-version', 'plugin-activation', 'plugin-restart', 'plugin-migration', 'startup', 'rollback', 'recovery', 'busy', 'maintenance'].includes(error.code) ? error.code : 'startup' };

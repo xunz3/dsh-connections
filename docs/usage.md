@@ -4,7 +4,7 @@
 
 Install into the local Harness profile. Managed mode installs the remote content plugin automatically. Existing-service mode requires the remote bundle described below. Linux uses OpenSSH ControlMaster; macOS follows the same path. Windows uses an owned loopback listener with native OpenSSH stdio forwarding. Platform-specific acceptance limits are recorded in [development](development.md#acceptance-boundaries). Remote content uses the native Desktop guest bridge or a local HTTP browser.
 
-Local requirements are a [compatible Harness Host](harness-compatibility.md), Node.js ≥22.12 and system OpenSSH.
+Use a [compatible Harness Host](harness-compatibility.md), system OpenSSH and a Node version supported by both Harness and Connections. The plugin itself requires Node.js ≥22.12.
 For older Connections installations and shortcut configuration migration, see
 [compatibility](harness-compatibility.md#updating-an-open-rc3-desktop).
 
@@ -15,7 +15,7 @@ The connection form also offers **Test SSH** before saving. It runs a fixed, rea
 For **Run in the background**, the remote computer needs:
 
 - Linux and a running systemd user manager, with `loginctl show-user "$USER" -p Linger` reporting `yes`.
-- Node.js `^24.22.3 || >=26.13.1` for Harness 0.3.0-rc.4, npm, `flock` and `tar`.
+- Node.js `^24.22.3 || >=26.13.1` for the reviewed Harness 0.3 and 0.4 builds, npm, `flock` and `tar`.
 - Access to the npm registry and space for Harness, managed data and an update snapshot.
 
 These installation/update requirements are separate from reconnect: an already installed service can be reused without npm or linger, but still needs Node, its systemd user manager, the maintenance lock and systemd-run. If linger is disabled, logout/boot persistence is no longer assured. For installation, configure it using your host's normal policy (`loginctl enable-linger "$USER"`) before connecting. Connections does not enable it for you. Remote service availability still depends on the operating system and machine; powered-off machines cannot run tasks.
@@ -31,10 +31,14 @@ Workspace control requests reuse a bounded HTTP connection pool owned by their S
 ## Add and open
 
 1. Open **Settings → Connections → Add**. The dialog lists SSH-configured hosts that have not already been added. Select one or more, then choose **Add**. Refresh rereads configuration; long lists offer search. Opening the dialog or selecting checkboxes never starts SSH.
-2. **Add** saves and enables the selected connections, then starts preparing each Host. The dialog closes after saving; connection progress appears in the list. If a save fails, successful entries stay saved and only the failed selections remain for retry. Quick-add uses **Run in the background**; the dialog explains its Linux/systemd requirement. The first connection installs pinned Harness `0.3.0-rc.4` and its content bundle; later connections reuse the service.
+2. **Add** saves and enables the selected connections, then starts preparing each Host. The dialog closes after saving; connection progress appears in the list. If a save fails, successful entries stay saved and only the failed selections remain for retry. Quick-add uses **Run in the background**; the dialog explains its Linux/systemd requirement. The first connection installs the pinned Harness `0.4.0-alpha.1` preview and its content bundle. Later connections reuse the service.
 3. To customize the name/target or attach an existing service, choose **Add manually**. Enter an alias or `user@hostname`, optionally **Test SSH**, then choose **Add and connect**. Existing-service mode requires the launch URL. Names can be edited later from the row menu.
 4. Local and remote projects share the **Workspaces** sidebar and the same entry points. Select a project or chat, or use **Add workspace** and choose its computer.
 5. Connected rows also offer **Add workspace** and **View workspaces** icon buttons. These close Settings and open the native remote picker or existing workspace. Remote computers use Harness's built-in browser directory list, so selection takes place in this window even if the server has a graphical desktop. Conversation and files appear in the main area while the unified sidebar stays available. The list's **New Session** action and guarded keyboard command target the selected computer. The retained native top **New Session** button intentionally returns to this computer and uses local native navigation. Select a local row to switch back as well.
+
+On Harness 0.4, open the workspace row menu and choose **Edit workspace…**. Change the name or use **Add folder** and the remove buttons, then **Save**. The directory picker and the change belong to the computer that owns the workspace. Older Hosts offer **Rename**. The sidebar groups projects by their main folder.
+
+If Connections or the computer picker cannot read the list, choose **Retry**. Retrying a read does not start an SSH connection. You can still open a local folder while the connection list is unavailable.
 
 Selecting a remote computer shows connection and loading feedback in the main area. Loading ends when the native directory picker is mounted or the requested session has become current. If that content-loading stage receives no readiness acknowledgement within 30 visible seconds (the presentation budget pauses in a hidden document), it shows an error: use **Reconnect** to refresh the managed Host address and authentication, rebuild its SSH tunnel and retry the operation, or **Cancel** to return to this computer. SSH setup and first-time installation have their own connection progress; the 30-second limit applies to presenting remote content.
 
@@ -70,9 +74,9 @@ The connection list shows the actual preparation, tunnel and authentication stag
 
 ## Explicit updates
 
-Enable the connection, then open **More actions → Update remote Harness**. The dialog defaults to the **latest compatible version**, currently `0.3.0-rc.4`, and shows the exact target without a version input. Choose **Update** to proceed or **Cancel** to leave it unchanged. Updating an already current Host does not restart it. Ordinary connect never upgrades the installed version.
+Enable the connection, then open **More actions → Update remote Harness**. The dialog defaults to the **latest compatible version**, currently the `0.4.0-alpha.1` preview, and shows the exact target without a version input. Choose **Update** to proceed or **Cancel** to leave it unchanged. Updating an already current Host does not restart it. Ordinary connect never upgrades the installed version.
 
-“Latest compatible” means the newest version verified for the bundled remote content, not an unvalidated npm dist-tag. If a managed installation already uses a version outside this plugin's verified list, a default update stops and asks you to update Connections rather than replacing that installation. The typed update API retains explicit exact-version selection for deliberate recovery; unknown versions and ranges are rejected. Local runtime compatibility remains exactly rc.5 while the private shortcut and remote settings/account contracts are version-reviewed.
+“Latest compatible” means the newest version verified for the bundled remote content, not an unvalidated npm dist-tag. If a managed installation already uses a version outside this plugin's verified list, a default update stops and asks you to update Connections rather than replacing that installation. The typed update API retains explicit exact-version selection for deliberate recovery; unknown versions and ranges are rejected. Local runtime admission follows the [compatibility range](harness-compatibility.md#supported-versions). The private shortcut adapter and remote Settings and Account contracts are checked separately.
 
 Let running tasks finish before submitting: updating restarts the remote Host. The new package is installed and validated first. The updater then snapshots the managed Harness home and agents directory while stopped, switches release, and checks native authentication. Failed startup rolls back the previous release and managed state. It does not snapshot or revert project files outside those directories. A rollback failure preserves the recovery snapshot and reports the error.
 

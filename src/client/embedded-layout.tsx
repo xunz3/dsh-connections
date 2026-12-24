@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from './snapshot-store.js'
 import type { ILayout, MainPanelId, PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
-import type { HostObservable, InjectFace, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 
 interface EmbeddedLayoutState {
@@ -183,7 +183,7 @@ interface EmbeddedInjected {
 }
 type FrameProps = PropsRuntime<'root'> & PropsRenderSlots<FrameSlots> & InjectFace<EmbeddedInjected>
 
-const hiddenSidebar = { collapsed: true, drawer: false, width: 56 }
+const hiddenSidebar = { collapsed: true, drawer: false, width: 56, animating: false }
 
 function EmbeddedFrame({ useEmbeddedLayout, renderSlot, measure, resize, resizeLabel }: FrameProps) {
   const state = useEmbeddedLayout(value => value)

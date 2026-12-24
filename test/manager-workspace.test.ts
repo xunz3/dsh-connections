@@ -446,23 +446,27 @@ test('persistent authorization rejection retries only once and leaves SSH owners
 
 test('a workspace timeout does not close the shared tunnel or replay an ambiguous mutation', async t => {
   const timeout = AbortSignal.timeout
-  let timeouts = 0
+  const deadlines: AbortController[] = []
   t.mock.method(AbortSignal, 'timeout', (milliseconds: number) => {
-    if (milliseconds === 30_000) { timeouts++; return timeout(20) }
-    return timeout(milliseconds)
+    if (milliseconds !== 30_000) return timeout(milliseconds)
+    const deadline = new AbortController()
+    deadlines.push(deadline)
+    return AbortSignal.any([deadline.signal, timeout(5_000)])
   })
   const host = await remote()
   const { manager, add, tunnels } = await setup({ dev: host.port })
   try {
     const id = await add('dev')
     const transportId = (await manager.list())[0]!.transportId!
-    host.state.onPost = () => {}
+    // Expire only after the peer has received the request body. A 20 ms timer
+    // can fire before the first byte is written on a busy runner.
+    host.state.onPost = () => deadlines.at(-1)?.abort(new DOMException('Timed out', 'TimeoutError'))
     for (const request of [
       { op: 'catalog', protocol: WORKSPACE_PROTOCOL },
       { op: 'viewState', channel: 'a'.repeat(43) },
       { op: 'renameSession', id: 'session-1', title: 'Updated' },
     ]) await assert.rejects(manager.workspace(id, request, transportId), safeRejection)
-    assert.equal(timeouts, 3)
+    assert.equal(deadlines.length, 3)
     assert.equal(host.state.posts, 3, 'transport failures must not replay an operation')
     assert.equal(host.state.auth, 1)
     assert.equal((await manager.list())[0]?.phase, 'connected')

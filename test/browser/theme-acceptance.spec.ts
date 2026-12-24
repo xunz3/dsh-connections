@@ -1,5 +1,7 @@
 import { inlineArtwork } from './inline-artwork.mjs'
 import { readFile } from 'node:fs/promises'
+import { runInNewContext } from 'node:vm'
+import type { ClientBundleRegistration } from '@deepseek-ai/dsh-client-modules/client'
 import { build } from 'esbuild'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
@@ -10,7 +12,12 @@ let themeCss = ''
 test.beforeAll(async () => {
   // Read the installed, exact native theme; do not invent fixture token values.
   const source = await readFile(new URL(import.meta.resolve('@deepseek-ai/dsh-client-ui-theme/client')), 'utf8')
-  themeCss = [...source.matchAll(/var \w+_css_default = ("(?:\\.|[^"\\])*");/g)].map(match => JSON.parse(match[1])).join('\n')
+  let theme!: ClientBundleRegistration
+  runInNewContext(source, { window: { __ModuleLoader__: { load(entry: ClientBundleRegistration) { theme = entry } } } })
+  expect(theme.id).toBe('@deepseek-ai/dsh-client-ui-theme')
+  themeCss = Object.values(theme.meta!().stylesheets ?? {}).map(sheet => sheet.text({
+    asset() { throw new Error('Unexpected external asset in the native theme') },
+  })).join('\n')
   expect(themeCss).toContain('--dsw-alias-button-primary-hover:')
   for (const [name, entry] of Object.entries({ controls: 'theme-acceptance.fixture', panel: 'fixture', rows: 'client-ui.fixture' })) {
     const result = await build({ plugins: [inlineArtwork], entryPoints: [`test/browser/${entry}.tsx`], bundle: true, jsx: 'automatic', platform: 'browser', format: 'esm', write: false,

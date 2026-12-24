@@ -26,7 +26,7 @@ function nativeFactory(packageName: string, adapter?: NativeSettingsAdapter): Na
 const releases = {
   'rc.2': { settings: 'native-settings-rc2', locale: 'native-locale-rc2', theme: 'native-theme-rc2' },
   'rc.3': { settings: 'native-settings-rc3', locale: 'native-locale-rc3', theme: 'native-theme-rc3' },
-  'rc.5': { settings: '@deepseek-ai/dsh-client-ui-settings', locale: '@deepseek-ai/dsh-client-locale', theme: '@deepseek-ai/dsh-client-ui-theme' },
+  'rc.5': { settings: 'native-settings-rc5', locale: 'native-locale-rc5', theme: 'native-theme-rc5' },
 }
 const settled = () => new Promise<void>(resolve => setImmediate(resolve))
 const presentation = (): LocalPresentation => ({ locale: 'zh',
@@ -113,7 +113,7 @@ test('native Settings dependency injection rejects draft or import contract drif
   const adapted = composeNativeSettings(source)
   assert.ok(!adapted.includes('require("@deepseek-ai/dsh-client-store")'))
   assert.throws(() => composeNativeSettings(source.replaceAll('new ConfigForms(', 'new OtherForms(')), /constructor contract/)
-  assert.throws(() => composeNativeSettings(source.replace('draft.status =', 'draft.value.nested =')), /shallow update/)
+  assert.throws(() => composeNativeSettings(source.replace(/draft\.status\s*=/, 'draft.value.nested =')), /shallow update/)
   assert.throws(() => composeNativeSettings(source.replace('createSnapshotStore', 'createOtherStore')), /store usage/)
 })
 test('parent snapshots normalize legacy preferences and copy resolved palette tokens', () => {
