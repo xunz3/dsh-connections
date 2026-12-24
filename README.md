@@ -9,10 +9,12 @@
 
 ## 安装
 
-本版适配 **Harness `0.4.0-alpha.1`（预览版）**，同时支持[兼容范围](docs/harness-compatibility.md)内的 0.2 和 0.3。请使用系统 OpenSSH 和符合所装 Harness 要求的 Node.js。插件自身最低要求 Node.js 22.12。
+本版适配 **Harness `0.4.0-alpha.1`（预览版）**，同时支持[兼容范围](docs/harness-compatibility.md)内的 0.2 和 0.3。请使用系统 OpenSSH。Harness 0.4 预览版要求 Node.js `^24.22.3 || >=26.13.1`，插件自身最低要求 Node.js 22.12。
+
+在 Web 配置中新装或升级时，请指定完整版本号。pnpm 可能会跳过刚发布的版本，省略版本号或使用 `@latest` 都可能装到旧版。
 
 ```sh
-dsh plugin --profile web add @xunz03/dsh-connections
+dsh plugin --profile web add @xunz03/dsh-connections@0.1.13
 ```
 
 1. 在运行本地 Harness 的电脑上，先确认 `ssh <主机>` 可以通过密钥或 SSH agent 连接。

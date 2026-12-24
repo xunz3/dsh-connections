@@ -9,7 +9,7 @@ version history and [development](development.md) for local validation.
 
 Review changed UI against the [native UI inventory](native-ui.md). For a Harness upgrade, compare both SDKs and record the outcome before publishing.
 
-1. Increase `version` in `package.json` using an exact semantic version.
+1. Increase `version` in `package.json` and update the exact install commands in [README](../README.md#安装) and [the migration guide](harness-compatibility.md#migrating-earlier-installations). pnpm can select an older version immediately after publication, even with `@latest`.
 2. Commit the change and push to `main`.
 3. Watch the **Publish to npm** workflow. Node 22/24 checks, Windows/macOS SSH checks, web browser tests and actual installation/browser acceptance
    on the declared local Harness version must pass before publication. The publish job downloads the exact archive

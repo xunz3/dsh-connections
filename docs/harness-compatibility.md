@@ -13,6 +13,8 @@ Before changing Harness targets, review the [native UI inventory and interface c
 
 The reviewed 0.3 and 0.4 Hosts require Node `^24.22.3 || >=26.13.1`. Managed installations enforce the package engine during staging before stopping an existing service. The Node 22 plugin checks cover compatibility with earlier Hosts. Connections 0.1.12 predates support for Harness 0.3 and 0.4.
 
+Use the [exact version in the installation command](../README.md#安装) for both new installations and upgrades. Shortly after publication, pnpm 11.13.1 selected 0.1.12 for both the bare package name and `@latest` under its minimum release age policy. Harness 0.4 rejected that version and restored the profile. Retrying with the exact version succeeded without a Harness compatibility exemption. pnpm may record an exception for that specific package version in the profile's `pnpm-workspace.yaml`.
+
 For a local 0.2.1-rc.3 Host use Connections 0.1.7. For 0.2.1-rc.2 use 0.1.0. Installing the
 local plugin does not upgrade a running remote Harness. 0.2.1-rc.4, 0.2.2-alpha.2 and
 future versions are not admitted as remote content targets by this release.
@@ -98,7 +100,7 @@ use its same homes, runtime and profile:
 
 ```sh
 dsh plugin --profile web remove @xunz/dsh-connections
-dsh plugin --profile web add @xunz03/dsh-connections
+dsh plugin --profile web add @xunz03/dsh-connections@0.1.13
 ```
 
 Restart that Host. For a managed remote, remove the old bundle using the

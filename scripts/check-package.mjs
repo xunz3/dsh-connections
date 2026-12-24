@@ -114,6 +114,10 @@ try {
   assert.match(remotePatch, /    - id: ui-directory-picker-browse\n      name: '@deepseek-ai\/dsh-client-ui-directory-picker-browse'/,
     'Remote profiles need the matching native browser directory surface')
   assert(!remotePatch.includes('directory-picker-native'), 'Remote profiles must not open a server-side system dialog')
+  const install = `dsh plugin --profile web add ${manifest.name}@${manifest.version}`
+  for (const path of ['README.md', 'docs/harness-compatibility.md']) {
+    assert(read(path).split(/\r?\n/).includes(install), `Update the install command in ${path} to ${install}`)
+  }
   for (const entry of entries.filter(path => path.endsWith('.md'))) {
     for (const match of read(entry.slice('package/'.length)).matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
       const target = match[1]
